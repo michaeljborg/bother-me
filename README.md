@@ -2,7 +2,8 @@
 
 One big button. When she presses it, your phone gets a push notification.
 
-- `public/index.html`: the page. It shows the button at `/` and your phone's setup at `/#setup`.
+- `public/index.html`: her page, with the button (manifest: `manifest.json`).
+- `public/setup.html`: your phone's setup page, installed as a separate Home Screen app (manifest: `manifest-setup.json`).
 - `public/sw.js`: the service worker that shows the notification.
 - `api/key.js`: gives the page the public VAPID key.
 - `api/bother.js`: sends the push. It only sends if the request has the right passcode.
@@ -33,8 +34,8 @@ After changing any of these variables, redeploy.
 
 ## Set up your phone (the one that gets bothered)
 
-1. Open the site, then add it to your Home Screen.
-2. Open it from the Home Screen icon and go to `/#setup`.
+1. In Safari, open `https://your-app.vercel.app/setup.html` and add it to your Home Screen. It installs as its own app called **Bother Setup**.
+2. Open **Bother Setup** from the Home Screen icon. A Home Screen app has no address bar, which is why setup has its own page.
 3. Tap **Turn on notifications**, then **Copy code**.
 4. Paste the code into `MY_SUBSCRIPTION` in Vercel, then redeploy.
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bother Setup</title>
+<link rel="manifest" href="/manifest-setup.json">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bother Setup">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#E9E3FF; --ink:#2B1B5A; --btn:#FF4D5E; --btn-dark:#B8233A; --muted:#6B5FA0; color-scheme:light dark; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1E1640; --ink:#F1ECFF; --btn:#FF5A6A; --btn-dark:#8E1A2D; --muted:#B4A9E0; }
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font-family:-apple-system, system-ui, sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2rem;
+    padding:env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom); text-align:center;
+    -webkit-user-select:none; user-select:none; }
+  #big { width:min(72vw, 300px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
+    background:var(--btn); color:#fff; font:2.6rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif;
+    box-shadow:0 14px 0 var(--btn-dark); transform:translateY(0); transition:transform .08s, box-shadow .08s;
+    -webkit-tap-highlight-color:transparent; }
+  #big:active, #big.pressed { transform:translateY(12px); box-shadow:0 2px 0 var(--btn-dark); }
+  #big:focus-visible { outline:4px solid var(--ink); outline-offset:8px; }
+  #big:disabled { opacity:.6; }
+  #status { min-height:1.5em; font-size:1.1rem; color:var(--muted); }
+  #setup, #unlock { display:none; max-width:32rem; }
+  #code { font-size:1.2rem; padding:.7rem 1rem; border-radius:12px; border:2px solid var(--ink); width:100%; }
+  textarea { width:100%; height:9rem; font-size:.75rem; border-radius:12px; padding:.75rem; }
+  .plain { font-size:1rem; padding:.8rem 1.4rem; border-radius:999px; border:2px solid var(--ink);
+    background:transparent; color:var(--ink); cursor:pointer; }
+</style>
+</head>
+<body>
+  <section id="setup" style="display:block">
+    <h1>Set up your phone</h1>
+    <p>Add this page to your Home Screen, open it from that icon, then turn on notifications and copy the code into Vercel.</p>
+    <button class="plain" id="enable">Turn on notifications</button>
+    <p><textarea id="subOut" readonly placeholder="Your code appears here"></textarea></p>
+    <button class="plain" id="copy">Copy code</button>
+  </section>
+  <p id="status" role="status"></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $('status').textContent = t; };
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+
+function b64ToBytes(s) {
+  const pad = '='.repeat((4 - s.length % 4) % 4);
+  const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+$('enable').addEventListener('click', async () => {
+  try {
+    if (!('PushManager' in window)) return status('Add this page to your Home Screen first, then open it from there.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return status('Notifications are off. Allow them in Settings → Notifications.');
+    const reg = await navigator.serviceWorker.ready;
+    const { key } = await (await fetch('/api/key')).json();
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+    $('subOut').value = JSON.stringify(sub);
+    status('Notifications on. Copy the code below.');
+  } catch (e) { status('Setup failed: ' + e.message); }
+});
+
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('subOut').value); status('Copied.'); }
+  catch { $('subOut').select(); status('Select the text and copy it manually.'); }
+});
+</script>
+</body>
+</html>

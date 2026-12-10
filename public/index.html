@@ -27,9 +27,8 @@
   #big:focus-visible { outline:4px solid var(--ink); outline-offset:8px; }
   #big:disabled { opacity:.6; }
   #status { min-height:1.5em; font-size:1.1rem; color:var(--muted); }
-  #setup, #unlock { display:none; max-width:32rem; }
+  #unlock { display:none; max-width:32rem; }
   #code { font-size:1.2rem; padding:.7rem 1rem; border-radius:12px; border:2px solid var(--ink); width:100%; }
-  textarea { width:100%; height:9rem; font-size:.75rem; border-radius:12px; padding:.75rem; }
   .plain { font-size:1rem; padding:.8rem 1.4rem; border-radius:999px; border:2px solid var(--ink);
     background:transparent; color:var(--ink); cursor:pointer; }
 </style>
@@ -45,14 +44,6 @@
     <button class="plain" type="submit">Unlock</button>
   </form>
   <p id="status" role="status"></p>
-
-  <section id="setup">
-    <h1>Set up your phone</h1>
-    <p>Open this page from your Home Screen icon, then turn on notifications and copy the code into Vercel.</p>
-    <button class="plain" id="enable">Turn on notifications</button>
-    <p><textarea id="subOut" readonly placeholder="Your code appears here"></textarea></p>
-    <button class="plain" id="copy">Copy code</button>
-  </section>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -96,39 +87,15 @@ $('big').addEventListener('click', async () => {
   setTimeout(() => { cooling = false; $('big').disabled = false; }, 3000);
 });
 
-// Your side: open /#setup once to subscribe.
+// Show the passcode form until a passcode is saved.
+// (Your phone's setup lives at /setup.html.)
 function showMode() {
-  const setup = location.hash === '#setup';
-  const locked = !setup && !getCode();
-  $('setup').style.display = setup ? 'block' : 'none';
+  const locked = !getCode();
   $('unlock').style.display = locked ? 'block' : 'none';
-  $('bother').style.display = setup || locked ? 'none' : 'block';
+  $('bother').style.display = locked ? 'none' : 'block';
 }
-window.addEventListener('hashchange', showMode); showMode();
+showMode();
 
-function b64ToBytes(s) {
-  const pad = '='.repeat((4 - s.length % 4) % 4);
-  const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-$('enable').addEventListener('click', async () => {
-  try {
-    if (!('PushManager' in window)) return status('Add this page to your Home Screen first, then open it from there.');
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return status('Notifications are off. Allow them in Settings → Notifications.');
-    const reg = await navigator.serviceWorker.ready;
-    const { key } = await (await fetch('/api/key')).json();
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
-    $('subOut').value = JSON.stringify(sub);
-    status('Notifications on. Copy the code below.');
-  } catch (e) { status('Setup failed: ' + e.message); }
-});
-
-$('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('subOut').value); status('Copied.'); }
-  catch { $('subOut').select(); status('Select the text and copy it manually.'); }
-});
 </script>
 </body>
 </html>

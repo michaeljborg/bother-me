@@ -81,7 +81,7 @@ $('big').addEventListener('click', async () => {
       showMode();
       status('That passcode didn’t work. Enter it again.');
     } else {
-      status(r.ok ? 'Bothered. 😈' : 'That didn’t go through. Try again.');
+      status(r.ok ? 'Bothered.' : 'That didn’t go through. Try again.');
     }
   } catch { status('No connection. Try again.'); }
   setTimeout(() => { cooling = false; $('big').disabled = false; }, 3000);

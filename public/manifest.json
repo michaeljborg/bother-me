@@ -1,0 +1,9 @@
+{
+  "name": "Bother Me",
+  "short_name": "Bother",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#E9E3FF",
+  "theme_color": "#E9E3FF",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+}

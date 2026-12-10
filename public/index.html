@@ -68,10 +68,7 @@ $('unlock').addEventListener('submit', (e) => {
 });
 
 // Her side: the big button.
-let cooling = false;
 $('big').addEventListener('click', async () => {
-  if (cooling) return;
-  cooling = true; $('big').disabled = true;
   if (navigator.vibrate) navigator.vibrate(40);
   status('Sending…');
   try {
@@ -84,7 +81,6 @@ $('big').addEventListener('click', async () => {
       status(r.ok ? 'Bothered.' : 'That didn’t go through. Try again.');
     }
   } catch { status('No connection. Try again.'); }
-  setTimeout(() => { cooling = false; $('big').disabled = false; }, 3000);
 });
 
 // Show the passcode form until a passcode is saved.

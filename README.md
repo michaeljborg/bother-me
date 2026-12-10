@@ -1,0 +1,61 @@
+# Bother Me
+
+One big button. When she presses it, your phone gets a push notification.
+
+- `public/index.html`: the page. It shows the button at `/` and your phone's setup at `/#setup`.
+- `public/sw.js`: the service worker that shows the notification.
+- `api/key.js`: gives the page the public VAPID key.
+- `api/bother.js`: sends the push. It only sends if the request has the right passcode.
+
+## Environment variables (Vercel)
+
+| Name | What it is |
+|---|---|
+| `VAPID_PUBLIC_KEY` | Public key for web push |
+| `VAPID_PRIVATE_KEY` | Private key for web push |
+| `MY_SUBSCRIPTION` | Your phone's subscription JSON, copied from `/#setup` |
+| `BOTHER_PASSCODE` | The passcode she needs to send |
+| `CONTACT_EMAIL` | Optional. A contact address for the push service |
+
+Generate the VAPID keys once:
+
+```sh
+npx web-push generate-vapid-keys
+```
+
+Generate a long random passcode:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(12).toString('base64url'))"
+```
+
+After changing any of these variables, redeploy.
+
+## Set up your phone (the one that gets bothered)
+
+1. Open the site, then add it to your Home Screen.
+2. Open it from the Home Screen icon and go to `/#setup`.
+3. Tap **Turn on notifications**, then **Copy code**.
+4. Paste the code into `MY_SUBSCRIPTION` in Vercel, then redeploy.
+
+If pushes stop arriving, the subscription has probably expired. Repeat these steps.
+
+## Give her access: send her a link
+
+Send her this link, with your passcode in place of `YOURCODE`:
+
+```
+https://your-app.vercel.app/#code=YOURCODE
+```
+
+Opening the link saves the passcode on her phone and removes it from the address bar. After that she only sees the button and never types the passcode.
+
+1. She opens the link in Safari.
+2. She adds the page to her Home Screen.
+3. She opens the page from the icon and presses the button.
+
+On iOS, a Home Screen app sometimes keeps its own storage separate from Safari. If the app asks for the passcode, she enters it once and it's remembered from then on.
+
+If you change `BOTHER_PASSCODE`, her saved passcode stops working. The page then asks her for the new one, or you send her a new link.
+
+Keep the link private: anyone who has it can bother you.

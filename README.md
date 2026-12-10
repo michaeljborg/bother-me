@@ -34,8 +34,8 @@ After changing any of these variables, redeploy.
 
 ## Set up your phone (the one that gets bothered)
 
-1. In Safari, open `https://your-app.vercel.app/setup.html` and add it to your Home Screen. It installs as its own app called **Bother Setup**.
-2. Open **Bother Setup** from the Home Screen icon. A Home Screen app has no address bar, which is why setup has its own page.
+1. In Safari, open `https://your-app.vercel.app/setup.html` and add it to your Home Screen. It installs as its own app called **Vittoria**, so notifications read "from Vittoria".
+2. Open that new icon. A Home Screen app has no address bar, which is why setup has its own page.
 3. Tap **Turn on notifications**, then **Copy code**.
 4. Paste the code into `MY_SUBSCRIPTION` in Vercel, then redeploy.
 

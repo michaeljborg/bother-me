@@ -1,0 +1,11 @@
+{
+  "id": "/setup.html",
+  "name": "Bother Setup",
+  "short_name": "Bother Setup",
+  "start_url": "/setup.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#E9E3FF",
+  "theme_color": "#E9E3FF",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+}

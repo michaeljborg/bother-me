@@ -41,6 +41,19 @@ After changing any of these variables, redeploy.
 
 If pushes stop arriving, the subscription has probably expired. Repeat these steps.
 
+## Checking whether a bother arrived
+
+Each send gets a short id, and the logs show where it got to:
+
+- `[bother] sent id=… apple=201`: Apple accepted the push.
+- `[bother] FAILED id=…`: Apple refused it. A 404 or 410 means the subscription expired, so redo phone setup.
+- `[seen] arrived id=…`: your phone received it and showed the notification.
+- `[seen] tapped id=…`: you tapped it.
+
+A `sent` line with no matching `arrived` line means the push is stuck between Apple and your phone. An `arrived` line for a notification you never saw means iOS hid it (Focus, Scheduled Summary).
+
+Read them in the Vercel dashboard under Logs, or with `vercel logs --project bother-me --since 1h --query "bother OR seen"`. The Hobby plan keeps these lines for about an hour, so check soon after a test.
+
 ## Give her access: send her a link
 
 Send her this link, with your passcode in place of `YOURCODE`:

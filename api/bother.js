@@ -21,6 +21,7 @@ module.exports = async (req, res) => {
   const expected = process.env.BOTHER_PASSCODE;
   if (!expected) return res.status(500).json({ error: 'BOTHER_PASSCODE is not set' });
   if (!sameCode(req.headers['x-passcode'] || '', expected)) {
+    console.log('[bother] rejected: wrong passcode');
     return res.status(401).json({ error: 'wrong passcode' });
   }
 
@@ -37,12 +38,22 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: 'MY_SUBSCRIPTION is missing or not valid JSON' });
   }
 
+  // A short id travels with the push, so the phone's "arrived" ping (api/seen.js)
+  // can be matched to this send in the logs.
+  const id = crypto.randomBytes(4).toString('hex');
   const body = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
+  const started = Date.now();
   try {
-    await webpush.sendNotification(sub, JSON.stringify({ title: '🔔 You’re being bothered', body }));
-    res.status(200).json({ ok: true });
+    const r = await webpush.sendNotification(
+      sub,
+      JSON.stringify({ title: '🔔 You’re being bothered', body, id }),
+      { urgency: 'high' } // ask Apple to deliver now, not when it's convenient for the battery
+    );
+    console.log(`[bother] sent id=${id} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
+    res.status(200).json({ ok: true, id });
   } catch (e) {
     // 404/410 means the subscription expired: redo setup on your phone.
+    console.error(`[bother] FAILED id=${id} apple=${e.statusCode} body=${e.body || e.message} ms=${Date.now() - started}`);
     res.status(500).json({ error: 'push failed', status: e.statusCode });
   }
 };

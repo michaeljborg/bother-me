@@ -1,12 +1,19 @@
 # Bother Me
 
-One big button. When she presses it, your phone gets a push notification.
+One big button. When she presses it, your phone gets a push notification. Every press sends one, with no cooldown.
 
-- `public/index.html`: her page, with the button (manifest: `manifest.json`).
-- `public/setup.html`: your phone's setup page, installed as a separate Home Screen app (manifest: `manifest-setup.json`).
-- `public/sw.js`: the service worker that shows the notification.
-- `api/key.js`: gives the page the public VAPID key.
-- `api/bother.js`: sends the push. It only sends if the request has the right passcode.
+Live at https://bother-me.vercel.app. Every push to `main` deploys automatically through Vercel's GitHub integration.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `public/index.html` | Her page: the passcode form, then the button. Manifest: `manifest.json`. |
+| `public/setup.html` | Your phone's setup page, installed as a separate Home Screen app called **Vittoria**. Manifest: `manifest-setup.json`. |
+| `public/sw.js` | Service worker. Shows the notification and reports to `/api/seen` when it arrives or is tapped. |
+| `api/key.js` | Gives the page the public VAPID key. |
+| `api/bother.js` | Checks the passcode, then sends the push to your phone at high urgency. |
+| `api/seen.js` | Writes a log line when your phone reports a push arrived or was tapped. |
 
 ## Environment variables (Vercel)
 
@@ -14,7 +21,7 @@ One big button. When she presses it, your phone gets a push notification.
 |---|---|
 | `VAPID_PUBLIC_KEY` | Public key for web push |
 | `VAPID_PRIVATE_KEY` | Private key for web push |
-| `MY_SUBSCRIPTION` | Your phone's subscription JSON, copied from `/#setup` |
+| `MY_SUBSCRIPTION` | Your phone's subscription JSON, copied from the Vittoria app |
 | `BOTHER_PASSCODE` | The passcode she needs to send |
 | `CONTACT_EMAIL` | Optional. A contact address for the push service |
 
@@ -30,42 +37,38 @@ Generate a long random passcode:
 node -e "console.log(require('crypto').randomBytes(12).toString('base64url'))"
 ```
 
-After changing any of these variables, redeploy.
+Add or replace a variable from the CLI (`--force` overwrites an existing one):
+
+```sh
+vercel env add MY_SUBSCRIPTION production --sensitive --force < sub.json
+```
+
+Variables only take effect on the next deploy. After changing one, run `vercel deploy --prod` or push to `main`.
 
 ## Set up your phone (the one that gets bothered)
 
-1. In Safari, open `https://your-app.vercel.app/setup.html` and add it to your Home Screen. It installs as its own app called **Vittoria**, so notifications read "from Vittoria".
-2. Open that new icon. A Home Screen app has no address bar, which is why setup has its own page.
+1. In Safari, open https://bother-me.vercel.app/setup.html and tap Share, then **Add to Home Screen**. It installs as its own app called **Vittoria**, so notifications read "from Vittoria".
+2. Open the **Vittoria** icon. A Home Screen app has no address bar, which is why setup has its own page.
 3. Tap **Turn on notifications**, then **Copy code**.
-4. Paste the code into `MY_SUBSCRIPTION` in Vercel, then redeploy.
+4. Save the code as `MY_SUBSCRIPTION` in Vercel, then redeploy.
 
-If pushes stop arriving, the subscription has probably expired. Repeat these steps.
+Do these steps again when:
 
-## Checking whether a bother arrived
-
-Each send gets a short id, and the logs show where it got to:
-
-- `[bother] sent id=… apple=201`: Apple accepted the push.
-- `[bother] FAILED id=…`: Apple refused it. A 404 or 410 means the subscription expired, so redo phone setup.
-- `[seen] arrived id=…`: your phone received it and showed the notification.
-- `[seen] tapped id=…`: you tapped it.
-
-A `sent` line with no matching `arrived` line means the push is stuck between Apple and your phone. An `arrived` line for a notification you never saw means iOS hid it (Focus, Scheduled Summary).
-
-Read them in the Vercel dashboard under Logs, or with `vercel logs --project bother-me --since 1h --query "bother OR seen"`. The Hobby plan keeps these lines for about an hour, so check soon after a test.
+- **Pushes stop arriving**, or the logs show a 404 or 410: the subscription has expired.
+- **You reinstall the app**, for example after renaming it. iOS saves an app's name when it's added and doesn't update it, and a reinstall creates a new subscription.
 
 ## Give her access: send her a link
 
 Send her this link, with your passcode in place of `YOURCODE`:
 
 ```
-https://your-app.vercel.app/#code=YOURCODE
+https://bother-me.vercel.app/#code=YOURCODE
 ```
 
 Opening the link saves the passcode on her phone and removes it from the address bar. After that she only sees the button and never types the passcode.
 
-1. She opens the link in Safari.
-2. She adds the page to her Home Screen.
+1. She opens the link in Safari. Other iPhone browsers can't add it to the Home Screen as an app.
+2. She taps Share, then **Add to Home Screen**.
 3. She opens the page from the icon and presses the button.
 
 On iOS, a Home Screen app sometimes keeps its own storage separate from Safari. If the app asks for the passcode, she enters it once and it's remembered from then on.
@@ -73,3 +76,19 @@ On iOS, a Home Screen app sometimes keeps its own storage separate from Safari. 
 If you change `BOTHER_PASSCODE`, her saved passcode stops working. The page then asks her for the new one, or you send her a new link.
 
 Keep the link private: anyone who has it can bother you.
+
+## Checking whether a bother arrived
+
+Each send gets a short id, and the logs show where it got to:
+
+- `[bother] sent id=… apple=201`: Apple accepted the push.
+- `[bother] FAILED id=…`: Apple refused it. A 404 or 410 means the subscription expired, so redo phone setup.
+- `[bother] rejected: wrong passcode`: someone tried to send with a wrong or missing passcode.
+- `[seen] arrived id=…`: your phone received it and showed the notification.
+- `[seen] tapped id=…`: you tapped it.
+
+A `sent` line with no matching `arrived` line means the push is stuck between Apple and your phone. An `arrived` line for a notification you never saw means iOS hid it (Focus, Scheduled Summary).
+
+Read them in the Vercel dashboard under Logs, or with `vercel logs --project bother-me --since 1h --query "bother OR seen"`. The Hobby plan keeps these lines for about an hour, so check soon after a test.
+
+`/api/seen` has no passcode, so anyone could add `[seen]` lines. They can't send pushes through it.

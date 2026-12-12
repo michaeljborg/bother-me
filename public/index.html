@@ -16,10 +16,18 @@
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:var(--bg); color:var(--ink); font-family:-apple-system, system-ui, sans-serif;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2rem;
-    padding:env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom); text-align:center;
+    height:100dvh; overflow:hidden; display:flex; flex-direction:column; align-items:center;
+    padding:calc(env(safe-area-inset-top) + 1rem) 1.5rem 0; text-align:center;
     -webkit-user-select:none; user-select:none; }
-  #big { width:min(72vw, 300px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
+  /* The button (or passcode form) sits centred in whatever space the art leaves above it. */
+  #top { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:1.25rem; }
+  /* Unlocked: the two of you stand along the bottom edge. Locked: only the passcode form. */
+  #art { flex:none; width:100%; max-width:460px; max-height:50dvh; object-fit:contain; object-position:center bottom;
+    pointer-events:none; -webkit-user-drag:none; }
+  body.locked { padding-bottom:env(safe-area-inset-bottom); }
+  body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none; }
+  #big { width:min(64vw, 270px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
     background:var(--btn); color:#fff; font:2.6rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif;
     box-shadow:0 14px 0 var(--btn-dark); transform:translateY(0); transition:transform .08s, box-shadow .08s;
     -webkit-tap-highlight-color:transparent; }
@@ -27,13 +35,14 @@
   #big:focus-visible { outline:4px solid var(--ink); outline-offset:8px; }
   #big:disabled { opacity:.6; }
   #status { min-height:1.5em; font-size:1.1rem; color:var(--muted); }
-  #unlock { display:none; max-width:32rem; }
+  #unlock { max-width:32rem; }
   #code { font-size:1.2rem; padding:.7rem 1rem; border-radius:12px; border:2px solid var(--ink); width:100%; }
   .plain { font-size:1rem; padding:.8rem 1.4rem; border-radius:999px; border:2px solid var(--ink);
     background:transparent; color:var(--ink); cursor:pointer; }
 </style>
 </head>
 <body>
+ <div id="top">
   <main id="bother">
     <button id="big" aria-label="Bother me">Bother<br>me</button>
   </main>
@@ -44,6 +53,8 @@
     <button class="plain" type="submit">Unlock</button>
   </form>
   <p id="status" role="status"></p>
+ </div>
+  <img id="art" src="/portrait.svg" alt="" draggable="false">
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -86,9 +97,7 @@ $('big').addEventListener('click', async () => {
 // Show the passcode form until a passcode is saved.
 // (Your phone's setup lives at /setup.html.)
 function showMode() {
-  const locked = !getCode();
-  $('unlock').style.display = locked ? 'block' : 'none';
-  $('bother').style.display = locked ? 'none' : 'block';
+  document.body.classList.toggle('locked', !getCode());
 }
 showMode();
 

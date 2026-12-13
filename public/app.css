@@ -5,6 +5,8 @@
 }
 * { box-sizing:border-box; }
 html, body { height:100%; margin:0; }
+/* No double-tap zoom, so mashing the button doesn't zoom the page. */
+html, body, button { touch-action:manipulation; }
 body { background:var(--bg); color:var(--ink); font-family:-apple-system, system-ui, sans-serif;
   height:100dvh; overflow:hidden; display:flex; flex-direction:column; align-items:center;
   padding:calc(env(safe-area-inset-top) + 1rem) 1.5rem 0; text-align:center;

@@ -27,6 +27,11 @@ const status = (t) => { $('status').textContent = t; };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 
+// No zooming: iOS ignores user-scalable=no in some cases, so also block its pinch and double-tap gestures.
+for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+
 // ---- Passcode: entered once, remembered on this device. ----
 // A link like /#code=XYZ saves it automatically, then hides it from the address bar.
 const CODE_KEY = 'bother-passcode';

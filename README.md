@@ -1,6 +1,6 @@
 # Bother Me
 
-One big button. When she presses it, your phone gets a push notification. Every press sends one, with no cooldown.
+One big button on each phone. When she presses hers, your phone gets a push notification; when you press yours, hers does. Every press sends one, with no cooldown.
 
 Live at https://bother-me.vercel.app. Every push to `main` deploys automatically through Vercel's GitHub integration.
 
@@ -8,11 +8,12 @@ Live at https://bother-me.vercel.app. Every push to `main` deploys automatically
 
 | File | What it does |
 |---|---|
-| `public/index.html` | Her page: the passcode form, then the button. Manifest: `manifest.json`. |
-| `public/setup.html` | Your phone's setup page, installed as a separate Home Screen app called **Alex**. Manifest: `manifest-setup.json`. |
+| `public/index.html` | Her page: the passcode form, then a button that bothers you. Manifest: `manifest.json`. |
+| `public/setup.html` | Your page, installed as a separate Home Screen app called **Alex**: a button that bothers her. Manifest: `manifest-setup.json`. |
+| `public/app.js`, `public/app.css` | Shared by both pages: the button, the passcode, and the notifications sheet behind the bell in the corner. |
 | `public/sw.js` | Service worker. Shows the notification and reports to `/api/seen` when it arrives or is tapped. |
 | `api/key.js` | Gives the page the public VAPID key. |
-| `api/bother.js` | Checks the passcode, then sends the push to your phone at high urgency. |
+| `api/bother.js` | Checks the passcode, then sends the push to the other phone at high urgency. |
 | `api/seen.js` | Writes a log line when your phone reports a push arrived or was tapped. |
 
 ## Environment variables (Vercel)
@@ -21,7 +22,8 @@ Live at https://bother-me.vercel.app. Every push to `main` deploys automatically
 |---|---|
 | `VAPID_PUBLIC_KEY` | Public key for web push |
 | `VAPID_PRIVATE_KEY` | Private key for web push |
-| `MY_SUBSCRIPTION` | Your phone's subscription JSON, copied from the Alex app |
+| `MY_SUBSCRIPTION` | Your phone's notification code, copied from the bell in the Alex app |
+| `HER_SUBSCRIPTION` | Her phone's notification code, which she sends you from the bell in her app |
 | `BOTHER_PASSCODE` | The passcode she needs to send |
 | `CONTACT_EMAIL` | Optional. A contact address for the push service |
 
@@ -56,6 +58,14 @@ Do these steps again when:
 
 - **Pushes stop arriving**, or the logs show a 404 or 410: the subscription has expired.
 - **You reinstall the app**, for example after renaming it. iOS saves an app's name when it's added and doesn't update it, and a reinstall creates a new subscription.
+
+## Let her get bothered back
+
+The first time she opens her app after the two-way update, it asks her to turn on notifications. She taps **Turn on notifications**, then **Send code**, and sends it to you in Messages. Later she can do the same from the bell in the top corner.
+
+Save what she sends as `HER_SUBSCRIPTION` in Vercel, then redeploy. Until then, your button tells you she hasn't turned on notifications yet.
+
+Your own app asks for the passcode once, the first time you open it after the update.
 
 ## Give her access: send her a link
 

@@ -1,0 +1,52 @@
+/* Shared by both phones' pages: index.html (hers) and setup.html (yours). */
+:root { --bg:#E9E3FF; --ink:#2B1B5A; --btn:#FF4D5E; --btn-dark:#B8233A; --muted:#6B5FA0; color-scheme:light dark; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#1E1640; --ink:#F1ECFF; --btn:#FF5A6A; --btn-dark:#8E1A2D; --muted:#B4A9E0; }
+}
+* { box-sizing:border-box; }
+html, body { height:100%; margin:0; }
+body { background:var(--bg); color:var(--ink); font-family:-apple-system, system-ui, sans-serif;
+  height:100dvh; overflow:hidden; display:flex; flex-direction:column; align-items:center;
+  padding:calc(env(safe-area-inset-top) + 1rem) 1.5rem 0; text-align:center;
+  -webkit-user-select:none; user-select:none; }
+
+/* The button (or passcode form) sits centred in whatever space the art leaves above it. */
+#top { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:1.25rem; }
+/* Unlocked: the two of you stand along the bottom edge. Locked: only the passcode form. */
+#art { flex:none; width:100%; max-width:460px; max-height:50dvh; object-fit:contain; object-position:center bottom;
+  pointer-events:none; -webkit-user-drag:none; }
+body.locked { padding-bottom:env(safe-area-inset-bottom); }
+body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none; }
+
+#big { width:min(64vw, 270px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
+  background:var(--btn); color:#fff; font:2.6rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif;
+  box-shadow:0 14px 0 var(--btn-dark); transform:translateY(0); transition:transform .08s, box-shadow .08s;
+  -webkit-tap-highlight-color:transparent; }
+#big:active, #big.pressed { transform:translateY(12px); box-shadow:0 2px 0 var(--btn-dark); }
+#big:focus-visible { outline:4px solid var(--ink); outline-offset:8px; }
+#status { min-height:1.5em; font-size:1.1rem; color:var(--muted); }
+#unlock { max-width:32rem; }
+#code { font-size:1.2rem; padding:.7rem 1rem; border-radius:12px; border:2px solid var(--ink); width:100%; }
+.plain { font-size:1rem; padding:.8rem 1.4rem; border-radius:999px; border:2px solid var(--ink);
+  background:transparent; color:var(--ink); cursor:pointer; }
+.solid { background:var(--btn); border-color:var(--btn); color:#fff; font-weight:600; }
+
+/* Corner button that opens the notifications sheet. */
+#opts { position:fixed; top:calc(env(safe-area-inset-top) + .75rem); right:1rem; width:2.75rem; height:2.75rem;
+  border-radius:50%; border:2px solid var(--ink); background:var(--bg); color:var(--ink); cursor:pointer;
+  display:grid; place-items:center; padding:0; z-index:2; -webkit-tap-highlight-color:transparent; }
+#opts svg { width:1.3rem; height:1.3rem; }
+
+/* Notifications sheet: covers the page while open. */
+#sheet { position:fixed; inset:0; z-index:3; background:var(--bg); display:none; flex-direction:column;
+  align-items:center; justify-content:center; gap:1rem; padding:calc(env(safe-area-inset-top) + 1.5rem) 1.5rem
+  calc(env(safe-area-inset-bottom) + 1.5rem); overflow-y:auto; }
+#sheet.open { display:flex; }
+#sheet h1 { margin:0; font:2rem/1.1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; }
+#sheet p { margin:0; max-width:26rem; line-height:1.4; }
+#sheet .row { display:flex; gap:.75rem; flex-wrap:wrap; justify-content:center; }
+#subOut { width:100%; max-width:26rem; height:7rem; font-size:.7rem; border-radius:12px; padding:.75rem;
+  border:2px solid var(--ink); background:transparent; color:var(--ink); }
+#sheetStatus { min-height:1.4em; color:var(--muted); }
+[hidden] { display:none !important; }

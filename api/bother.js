@@ -15,6 +15,13 @@ const MESSAGES = [
   'Look at your phone. Yes, you.',
 ];
 
+// Each phone's subscription lives in its own environment variable.
+// url is the page a tap on the notification opens on that phone.
+const TARGETS = {
+  him: { env: 'MY_SUBSCRIPTION', url: '/setup.html' }, // your phone, the "Alex" app
+  her: { env: 'HER_SUBSCRIPTION', url: '/' },          // her phone, the button page
+};
+
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
 
@@ -31,11 +38,21 @@ module.exports = async (req, res) => {
     process.env.VAPID_PRIVATE_KEY
   );
 
+  // Who gets this bother. Her page sends to "him" (your phone); your page sends to "her".
+  // No target means "him", so an older copy of her page keeps working.
+  const to = (req.body && req.body.to) === 'her' ? 'her' : 'him';
+  const target = TARGETS[to];
+
+  const raw = process.env[target.env];
+  if (!raw) {
+    console.log(`[bother] not set up: ${target.env} is empty`);
+    return res.status(409).json({ error: 'not set up', to });
+  }
   let sub;
   try {
-    sub = JSON.parse(process.env.MY_SUBSCRIPTION);
+    sub = JSON.parse(raw);
   } catch {
-    return res.status(500).json({ error: 'MY_SUBSCRIPTION is missing or not valid JSON' });
+    return res.status(500).json({ error: `${target.env} is not valid JSON` });
   }
 
   // A short id travels with the push, so the phone's "arrived" ping (api/seen.js)
@@ -46,14 +63,14 @@ module.exports = async (req, res) => {
   try {
     const r = await webpush.sendNotification(
       sub,
-      JSON.stringify({ title: '🔔 You’re being bothered', body, id }),
+      JSON.stringify({ title: '🔔 You’re being bothered', body, id, to, url: target.url }),
       { urgency: 'high' } // ask Apple to deliver now, not when it's convenient for the battery
     );
-    console.log(`[bother] sent id=${id} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
+    console.log(`[bother] sent to=${to} id=${id} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
     res.status(200).json({ ok: true, id });
   } catch (e) {
-    // 404/410 means the subscription expired: redo setup on your phone.
-    console.error(`[bother] FAILED id=${id} apple=${e.statusCode} body=${e.body || e.message} ms=${Date.now() - started}`);
+    // 404/410 means the subscription expired: that phone has to send a new code.
+    console.error(`[bother] FAILED to=${to} id=${id} apple=${e.statusCode} body=${e.body || e.message} ms=${Date.now() - started}`);
     res.status(500).json({ error: 'push failed', status: e.statusCode });
   }
 };

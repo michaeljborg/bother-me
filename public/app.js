@@ -3,6 +3,8 @@
 const ROLES = {
   her: {
     to: 'him',
+    me: 'Alex',
+    partner: 'Sam',
     sheetTitle: 'Get bothered back',
     sheetIntro: 'Turn on notifications, then send Sam your code so he can bother you too.',
     sheetDone: 'Send this code to Sam. Once he adds it, his bothers reach you.',
@@ -12,6 +14,8 @@ const ROLES = {
   },
   him: {
     to: 'her',
+    me: 'Sam',
+    partner: 'Alex',
     sheetTitle: 'Notifications',
     sheetIntro: 'Turn on notifications on this phone to get her bothers.',
     sheetDone: 'Save this code as MY_SUBSCRIPTION in Vercel, then redeploy.',
@@ -122,18 +126,50 @@ function pressUp() {
 big.addEventListener('pointerdown', pressDown);
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) big.addEventListener(ev, pressUp);
 
+// ---- Leaderboard counts, kept on the phones with no database. ----
+// This phone's own total lives in localStorage. Every bother carries the new total to the other phone,
+// whose service worker saves it in IndexedDB as "partner" (see sw.js).
+const COUNT_KEY = 'bother-count';
+const getMine = () => parseInt(localStorage.getItem(COUNT_KEY), 10) || 0;
+const setMine = (n) => localStorage.setItem(COUNT_KEY, String(Math.max(0, n)));
+
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('bother', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function partnerCount() {
+  try {
+    const db = await idb();
+    const v = await new Promise((res, rej) => {
+      const q = db.transaction('kv').objectStore('kv').get('partner');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    return v ? v.count : 0;
+  } catch { return 0; }
+}
+
 // ---- The big button: sends a bother to the other phone. ----
 big.addEventListener('click', async (e) => {
   if (e.detail === 0) { pressDown(); pressUp(); } // keyboard press: no touch, so animate here
   if (navigator.vibrate) navigator.vibrate(40);
   status('Sending…');
+  // Count the press straight away so rapid presses each carry their own total; undo it if the send fails.
+  const n = getMine() + 1;
+  setMine(n);
+  let counted = false;
   try {
     const r = await fetch('/api/bother', {
       method: 'POST',
       headers: { 'x-passcode': getCode(), 'content-type': 'application/json' },
-      body: JSON.stringify({ to: ROLE.to }),
+      body: JSON.stringify({ to: ROLE.to, count: n }),
     });
     const body = await r.json().catch(() => ({}));
+    counted = r.ok;
     if (r.status === 401) {
       localStorage.removeItem(CODE_KEY);
       showMode();
@@ -149,16 +185,30 @@ big.addEventListener('click', async (e) => {
       status('That didn’t go through. Try again.');
     }
   } catch { status('No connection. Try again.'); }
+  if (!counted) setMine(getMine() - 1);
 });
 
-// ---- Notifications sheet, opened from the corner button. ----
+// ---- Corner buttons and their sheets. ----
 document.body.insertAdjacentHTML('beforeend', `
-  <button id="opts" aria-label="Notifications">
+  <button id="trophy" class="corner" aria-label="Leaderboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/>
+      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+    </svg>
+  </button>
+  <section id="board" class="sheet" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+    <h1 id="boardTitle">Leaderboard</h1>
+    <div id="ranks"></div>
+    <p id="boardNote"></p>
+    <button class="plain" id="closeBoard">Close</button>
+  </section>
+  <button id="opts" class="corner" aria-label="Notifications">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
     </svg>
   </button>
-  <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <h1 id="sheetTitle"></h1>
     <p id="sheetText"></p>
     <button class="plain solid" id="enable">Turn on notifications</button>
@@ -171,6 +221,36 @@ document.body.insertAdjacentHTML('beforeend', `
     <button class="plain" id="closeSheet">Close</button>
   </section>`);
 $('sheetTitle').textContent = ROLE.sheetTitle;
+
+// Leaderboard: both totals, highest first, with a crown for whoever's ahead.
+async function renderBoard() {
+  const people = [
+    { who: ROLE.me, n: getMine() },
+    { who: ROLE.partner, n: await partnerCount() },
+  ].sort((a, b) => b.n - a.n);
+  const tied = people[0].n === people[1].n;
+  $('ranks').replaceChildren(...people.map((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'rank' + (i === 0 && !tied ? ' lead' : '');
+    for (const [cls, text] of [['crown', i === 0 && !tied ? '👑' : ''], ['who', p.who], ['num', p.n.toLocaleString()]]) {
+      const s = document.createElement('span');
+      s.className = cls;
+      s.textContent = text;
+      row.appendChild(s);
+    }
+    return row;
+  }));
+  $('boardNote').textContent = (tied ? 'Dead even. ' : '') +
+    `${ROLE.partner}’s total updates each time ${ROLE.partner === 'Sam' ? 'he bothers' : 'she bothers'} you.`;
+}
+$('trophy').addEventListener('click', () => { renderBoard(); $('board').classList.add('open'); });
+$('closeBoard').addEventListener('click', () => $('board').classList.remove('open'));
+// A bother arriving while the leaderboard is open updates it right away.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'count' && $('board').classList.contains('open')) renderBoard();
+  });
+}
 if (navigator.share) $('share').hidden = false;
 
 const PROMPTED_KEY = 'notify-prompted';

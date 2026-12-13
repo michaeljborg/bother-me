@@ -42,6 +42,10 @@ module.exports = async (req, res) => {
   // No target means "him", so an older copy of her page keeps working.
   const to = (req.body && req.body.to) === 'her' ? 'her' : 'him';
   const target = TARGETS[to];
+  // The sender's running total for the leaderboard. The server keeps nothing: it just passes the number
+  // along in the push, and the receiving phone saves it. Older pages don't send one.
+  const sent = req.body && req.body.count;
+  const count = Number.isInteger(sent) && sent >= 0 && sent < 1e9 ? sent : undefined;
 
   const raw = process.env[target.env];
   if (!raw) {
@@ -63,10 +67,10 @@ module.exports = async (req, res) => {
   try {
     const r = await webpush.sendNotification(
       sub,
-      JSON.stringify({ title: '🔔 You’re being bothered', body, id, to, url: target.url }),
+      JSON.stringify({ title: '🔔 You’re being bothered', body, id, to, url: target.url, count }),
       { urgency: 'high' } // ask Apple to deliver now, not when it's convenient for the battery
     );
-    console.log(`[bother] sent to=${to} id=${id} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
+    console.log(`[bother] sent to=${to} id=${id} count=${count ?? '-'} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
     res.status(200).json({ ok: true, id });
   } catch (e) {
     // 404/410 means the subscription expired: that phone has to send a new code.

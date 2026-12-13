@@ -54,20 +54,33 @@ body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none;
   background:transparent; color:var(--ink); cursor:pointer; }
 .solid { background:var(--btn); border-color:var(--btn); color:#fff; font-weight:600; }
 
-/* Corner button that opens the notifications sheet. */
-#opts { position:fixed; top:calc(env(safe-area-inset-top) + .75rem); right:1rem; width:2.75rem; height:2.75rem;
+/* Corner buttons: the trophy (leaderboard) top-left, the bell (notifications) top-right. */
+.corner { position:fixed; top:calc(env(safe-area-inset-top) + .75rem); width:2.75rem; height:2.75rem;
   border-radius:50%; border:2px solid var(--ink); background:var(--bg); color:var(--ink); cursor:pointer;
   display:grid; place-items:center; padding:0; z-index:2; -webkit-tap-highlight-color:transparent; }
-#opts svg { width:1.3rem; height:1.3rem; }
+.corner svg { width:1.3rem; height:1.3rem; }
+#trophy { left:1rem; }
+#opts { right:1rem; }
+body.locked #trophy { display:none; }
 
-/* Notifications sheet: covers the page while open. */
-#sheet { position:fixed; inset:0; z-index:3; background:var(--bg); display:none; flex-direction:column;
+/* Sheets (notifications, leaderboard): cover the page while open. */
+.sheet { position:fixed; inset:0; z-index:3; background:var(--bg); display:none; flex-direction:column;
   align-items:center; justify-content:center; gap:1rem; padding:calc(env(safe-area-inset-top) + 1.5rem) 1.5rem
   calc(env(safe-area-inset-bottom) + 1.5rem); overflow-y:auto; }
-#sheet.open { display:flex; }
-#sheet h1 { margin:0; font:2rem/1.1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; }
-#sheet p { margin:0; max-width:26rem; line-height:1.4; }
-#sheet .row { display:flex; gap:.75rem; flex-wrap:wrap; justify-content:center; }
+.sheet.open { display:flex; }
+.sheet h1 { margin:0; font:2rem/1.1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; }
+.sheet p { margin:0; max-width:26rem; line-height:1.4; }
+.sheet .row { display:flex; gap:.75rem; flex-wrap:wrap; justify-content:center; }
+
+/* Leaderboard: one card per person, the leader in solid coral with a crown. */
+#ranks { width:100%; max-width:22rem; display:flex; flex-direction:column; gap:.9rem; margin:.5rem 0; }
+.rank { display:flex; align-items:center; gap:.9rem; padding:1rem 1.25rem; border-radius:22px;
+  border:2px solid var(--ink); text-align:left; }
+.rank.lead { background:var(--btn); border-color:var(--btn); color:#fff; box-shadow:0 8px 0 var(--btn-dark); }
+.rank .crown { width:1.8rem; font-size:1.5rem; text-align:center; }
+.rank .who { flex:1; font-size:1.2rem; font-weight:600; }
+.rank .num { font:2.2rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; }
+#boardNote { color:var(--muted); font-size:.95rem; }
 #subOut { width:100%; max-width:26rem; height:7rem; font-size:.7rem; border-radius:12px; padding:.75rem;
   border:2px solid var(--ink); background:transparent; color:var(--ink); }
 #sheetStatus { min-height:1.4em; color:var(--muted); }

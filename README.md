@@ -67,6 +67,12 @@ Save what she sends as `HER_SUBSCRIPTION` in Vercel, then redeploy. Until then, 
 
 Your own app asks for the passcode once, the first time you open it after the update.
 
+## Leaderboard
+
+The trophy in the top-left corner shows how many bothers each of you has sent. There's no database: each phone keeps its own total, and every bother carries the sender's new total to the other phone, whose service worker saves it. Only bothers that go through count.
+
+Reinstalling an app resets that phone's total to 0.
+
 ## Give her access: send her a link
 
 Send her this link, with your passcode in place of `YOURCODE`:

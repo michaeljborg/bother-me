@@ -21,11 +21,27 @@ body { background:var(--bg); color:var(--ink); font-family:-apple-system, system
 body.locked { padding-bottom:env(safe-area-inset-bottom); }
 body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none; }
 
-#big { width:min(64vw, 270px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
+/* The button: a glossy plastic toy. Pressing snaps it down fast; letting go springs it back with a little overshoot.
+   The .pressed class is set from the touch itself in app.js, because iOS barely shows :active on a quick tap. */
+#bother { position:relative; display:flex; justify-content:center; }
+#big { position:relative; z-index:1; width:min(64vw, 270px); aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
   background:var(--btn); color:#fff; font:2.6rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif;
-  box-shadow:0 14px 0 var(--btn-dark); transform:translateY(0); transition:transform .08s, box-shadow .08s;
+  text-shadow:0 3px 0 rgba(0,0,0,.14);
+  box-shadow:0 14px 0 var(--btn-dark), inset 0 -10px 0 rgba(0,0,0,.10), inset 0 10px 0 rgba(255,255,255,.18);
+  transform:translateY(0) scale(1);
+  transition:transform .32s cubic-bezier(.34,1.8,.5,1), box-shadow .32s cubic-bezier(.34,1.8,.5,1);
   -webkit-tap-highlight-color:transparent; }
-#big:active, #big.pressed { transform:translateY(12px); box-shadow:0 2px 0 var(--btn-dark); }
+#big.pressed { transform:translateY(11px) scale(.96);
+  box-shadow:0 3px 0 var(--btn-dark), inset 0 -3px 0 rgba(0,0,0,.08), inset 0 12px 22px rgba(0,0,0,.20);
+  transition-duration:.05s; transition-timing-function:ease-out; }
+/* A ring pops out of the button on every press; mashing makes a stack of them. */
+.ring { position:absolute; top:0; left:50%; width:min(64vw, 270px); aspect-ratio:1; border-radius:50%;
+  border:5px solid var(--btn); pointer-events:none; animation:ring .55s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes ring {
+  from { transform:translate(-50%, 11px) scale(.96); opacity:.7; }
+  to   { transform:translate(-50%, 11px) scale(1.45); opacity:0; border-width:1px; }
+}
+@media (prefers-reduced-motion: reduce) { .ring { display:none; } #big { transition-duration:.08s; } }
 #big:focus-visible { outline:4px solid var(--ink); outline-offset:8px; }
 #status { min-height:1.5em; font-size:1.1rem; color:var(--muted); }
 #unlock { max-width:32rem; }

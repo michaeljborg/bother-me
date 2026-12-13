@@ -48,8 +48,83 @@ $('unlock').addEventListener('submit', (e) => {
   showMode();
 });
 
+// ---- Sounds, made in code so there's nothing to download. ----
+// iPhone plays these only when the ringer switch is on.
+const sfx = (() => {
+  let ctx, noise;
+  const audio = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!ctx) ctx = new AC();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  };
+  // One short burst of fading noise, reused for the "click" at the start of every press.
+  const noiseBuf = (c) => {
+    if (noise) return noise;
+    const len = Math.floor(c.sampleRate * 0.02);
+    noise = c.createBuffer(1, len, c.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+    return noise;
+  };
+  const tone = (c, type, f0, f1, at, len, vol) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + len * 0.8);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g).connect(c.destination);
+    o.start(at); o.stop(at + len + 0.02);
+  };
+  return {
+    // Press: a bright click on top of a deep "thock". Pitch wobbles a little so mashing doesn't sound robotic.
+    press() {
+      const c = audio(); if (!c) return;
+      const t = c.currentTime, wob = 0.94 + Math.random() * 0.12;
+      tone(c, 'triangle', 340 * wob, 85 * wob, t, 0.12, 0.55);
+      const n = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+      n.buffer = noiseBuf(c); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.9; g.gain.value = 0.4;
+      n.connect(bp).connect(g).connect(c.destination); n.start(t);
+    },
+    // Delivered: two quick rising notes.
+    sent() {
+      const c = audio(); if (!c) return;
+      const t = c.currentTime;
+      tone(c, 'sine', 880, 880, t, 0.14, 0.16);
+      tone(c, 'sine', 1320, 1320, t + 0.09, 0.22, 0.16);
+    },
+  };
+})();
+
+// ---- Press animation, driven by the touch so it shows even on the quickest tap. ----
+const big = $('big');
+let downAt = 0;
+function popRing() {
+  const r = document.createElement('span');
+  r.className = 'ring';
+  r.addEventListener('animationend', () => r.remove());
+  $('bother').appendChild(r);
+}
+function pressDown() {
+  downAt = performance.now();
+  big.classList.add('pressed');
+  popRing();
+  sfx.press();
+}
+function pressUp() {
+  // Hold the pressed look for at least 70 ms so a quick tap still visibly sinks before springing back.
+  const wait = Math.max(0, 70 - (performance.now() - downAt));
+  setTimeout(() => big.classList.remove('pressed'), wait);
+}
+big.addEventListener('pointerdown', pressDown);
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) big.addEventListener(ev, pressUp);
+
 // ---- The big button: sends a bother to the other phone. ----
-$('big').addEventListener('click', async () => {
+big.addEventListener('click', async (e) => {
+  if (e.detail === 0) { pressDown(); pressUp(); } // keyboard press: no touch, so animate here
   if (navigator.vibrate) navigator.vibrate(40);
   status('Sending…');
   try {
@@ -65,6 +140,7 @@ $('big').addEventListener('click', async () => {
       status('That passcode didn’t work. Enter it again.');
     } else if (r.ok) {
       status('Bothered.');
+      sfx.sent();
     } else if (r.status === 409) {
       status(ROLE.notSetUp);
     } else if (body.status === 404 || body.status === 410) {

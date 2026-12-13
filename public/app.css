@@ -12,9 +12,13 @@ body { background:var(--bg); color:var(--ink); font-family:-apple-system, system
   padding:calc(env(safe-area-inset-top) + 1rem) 1.5rem 0; text-align:center;
   -webkit-user-select:none; user-select:none; }
 
-/* The button (or passcode form) sits centred in whatever space the art leaves above it. */
+/* The passcode form sits centred on the screen. */
 #top { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:1.25rem; }
+/* Unlocked: the button sits low in the space above the art, nearer the middle of the screen,
+   with the "Sending…" / "Bothered." text above it. */
+body:not(.locked) #top { justify-content:flex-end; padding-bottom:1.5rem; }
+body:not(.locked) #status { order:-1; }
 /* Unlocked: the two of you stand along the bottom edge. Locked: only the passcode form. */
 #art { flex:none; width:100%; max-width:460px; max-height:50dvh; object-fit:contain; object-position:center bottom;
   pointer-events:none; -webkit-user-drag:none; }

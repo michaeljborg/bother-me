@@ -200,8 +200,6 @@ document.body.insertAdjacentHTML('beforeend', `
   <section id="board" class="sheet" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
     <h1 id="boardTitle">Leaderboard</h1>
     <div id="ranks"></div>
-    <p id="boardNote"></p>
-    <button class="plain" id="closeBoard">Close</button>
   </section>
   <button id="opts" class="corner" aria-label="Notifications">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -223,6 +221,7 @@ document.body.insertAdjacentHTML('beforeend', `
 $('sheetTitle').textContent = ROLE.sheetTitle;
 
 // Leaderboard: both totals, highest first, with a crown for whoever's ahead.
+const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3l4.27-3.67a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.27 3.67a1 1 0 0 0 1.52-.3z"/><path d="M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 async function renderBoard() {
   const people = [
     { who: ROLE.me, n: getMine() },
@@ -230,9 +229,14 @@ async function renderBoard() {
   ].sort((a, b) => b.n - a.n);
   const tied = people[0].n === people[1].n;
   $('ranks').replaceChildren(...people.map((p, i) => {
+    const lead = i === 0 && !tied;
     const row = document.createElement('div');
-    row.className = 'rank' + (i === 0 && !tied ? ' lead' : '');
-    for (const [cls, text] of [['crown', i === 0 && !tied ? '👑' : ''], ['who', p.who], ['num', p.n.toLocaleString()]]) {
+    row.className = 'rank' + (lead ? ' lead' : '');
+    const crown = document.createElement('span');
+    crown.className = 'crown';
+    if (lead) crown.innerHTML = CROWN;
+    row.appendChild(crown);
+    for (const [cls, text] of [['who', p.who], ['num', p.n.toLocaleString()]]) {
       const s = document.createElement('span');
       s.className = cls;
       s.textContent = text;
@@ -240,11 +244,15 @@ async function renderBoard() {
     }
     return row;
   }));
-  $('boardNote').textContent = (tied ? 'Dead even. ' : '') +
-    `${ROLE.partner}’s total updates each time ${ROLE.partner === 'Sam' ? 'he bothers' : 'she bothers'} you.`;
 }
-$('trophy').addEventListener('click', () => { renderBoard(); $('board').classList.add('open'); });
-$('closeBoard').addEventListener('click', () => $('board').classList.remove('open'));
+// The trophy opens the leaderboard and, tapped again, closes it.
+$('trophy').addEventListener('click', () => {
+  const open = !$('board').classList.contains('open');
+  if (open) renderBoard();
+  $('board').classList.toggle('open', open);
+  document.body.classList.toggle('board-open', open);
+  $('trophy').setAttribute('aria-label', open ? 'Back' : 'Leaderboard');
+});
 // A bother arriving while the leaderboard is open updates it right away.
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {

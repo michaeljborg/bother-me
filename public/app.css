@@ -62,6 +62,8 @@ body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none;
 #trophy { left:1rem; }
 #opts { right:1rem; }
 body.locked #trophy { display:none; }
+/* While the leaderboard is open, the trophy stays on top, filled in, and taps back to the button. */
+body.board-open #trophy { z-index:4; background:var(--ink); color:var(--bg); }
 
 /* Sheets (notifications, leaderboard): cover the page while open. */
 .sheet { position:fixed; inset:0; z-index:3; background:var(--bg); display:none; flex-direction:column;
@@ -77,10 +79,10 @@ body.locked #trophy { display:none; }
 .rank { display:flex; align-items:center; gap:.9rem; padding:1rem 1.25rem; border-radius:22px;
   border:2px solid var(--ink); text-align:left; }
 .rank.lead { background:var(--btn); border-color:var(--btn); color:#fff; box-shadow:0 8px 0 var(--btn-dark); }
-.rank .crown { width:1.8rem; font-size:1.5rem; text-align:center; }
+.rank .crown { width:1.7rem; height:1.7rem; flex:none; display:grid; place-items:center; }
+.rank .crown svg { width:100%; height:100%; }
 .rank .who { flex:1; font-size:1.2rem; font-weight:600; }
-.rank .num { font:2.2rem/1 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; }
-#boardNote { color:var(--muted); font-size:.95rem; }
+.rank .num { font:600 2.3rem/1 'Fredoka', ui-rounded, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
 #subOut { width:100%; max-width:26rem; height:7rem; font-size:.7rem; border-radius:12px; padding:.75rem;
   border:2px solid var(--ink); background:transparent; color:var(--ink); }
 #sheetStatus { min-height:1.4em; color:var(--muted); }

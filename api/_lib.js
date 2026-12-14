@@ -31,4 +31,38 @@ function checkPasscode(req, res, tag) {
   return true;
 }
 
-module.exports = { names, checkPasscode };
+// ---- Each phone's push subscription, saved by the app itself into the Blob store. ----
+// The store is public (for the picture), so the file name is derived from the VAPID private key:
+// nobody can guess it. A subscription is useless without that key anyway.
+const ROLES = ['owner', 'partner'];
+function subPath(role) {
+  const h = crypto.createHash('sha256').update(`${process.env.VAPID_PRIVATE_KEY}:${role}`).digest('hex').slice(0, 32);
+  return `subscriptions/${role}-${h}.json`;
+}
+const blobReady = () => !!process.env.BLOB_READ_WRITE_TOKEN && !!process.env.VAPID_PRIVATE_KEY;
+
+// Kept in memory for 30 s, so mashing the button doesn't read Blob on every press.
+const cache = {};
+async function loadSub(role) {
+  if (!blobReady()) return null;
+  const c = cache[role];
+  if (c && Date.now() - c.at < 30000) return c.sub;
+  let sub = null;
+  try {
+    const { head } = require('@vercel/blob');
+    const b = await head(subPath(role));
+    const r = await fetch(`${b.url}?v=${new Date(b.uploadedAt).getTime()}`);
+    if (r.ok) sub = await r.json();
+  } catch {} // not saved yet
+  cache[role] = { sub, at: Date.now() };
+  return sub;
+}
+async function saveSub(role, sub) {
+  const { put } = require('@vercel/blob');
+  await put(subPath(role), JSON.stringify(sub), {
+    access: 'public', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 60,
+  });
+  cache[role] = { sub, at: Date.now() };
+}
+
+module.exports = { names, checkPasscode, ROLES, blobReady, loadSub, saveSub };

@@ -7,8 +7,8 @@ const ROLES = {
     me: (n) => n.partner,
     other: (n) => n.owner,
     sheetTitle: () => 'Get bothered back',
-    sheetIntro: (n) => `Turn on notifications, then send ${n.owner} your code so they can bother you too.`,
-    sheetDone: (n) => `Send this code to ${n.owner}. Once they add it, their bothers reach you.`,
+    sheetIntro: (n) => `Turn on notifications so ${n.owner} can bother you too.`,
+    sheetDone: (n) => `Couldn’t save it automatically. Send this code to ${n.owner} instead.`,
     notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
     expired: (n) => `${n.owner}’s notifications stopped working. Tell them to set them up again.`,
     autoPrompt: true, // the partner's first open shows the sheet once
@@ -19,14 +19,15 @@ const ROLES = {
     other: (n) => n.partner,
     sheetTitle: () => 'Notifications',
     sheetIntro: (n) => `Turn on notifications on this phone to get ${n.partner}’s bothers.`,
-    sheetDone: () => 'Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
+    sheetDone: () => 'Couldn’t save it automatically. Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
     notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open their app and send you their code.`,
     expired: (n) => `${n.partner}’s notifications stopped working. Ask them to send you a new code.`,
     autoPrompt: false,
   },
 };
 // Pages from before the rename used "her" and "him".
-const ROLE = ROLES[{ her: 'partner', him: 'owner' }[document.body.dataset.role] || document.body.dataset.role] || ROLES.partner;
+const ROLE_KEY = ({ her: 'partner', him: 'owner' })[document.body.dataset.role] || document.body.dataset.role;
+const ROLE = ROLES[ROLE_KEY] || ROLES.partner;
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
@@ -471,6 +472,44 @@ if (navigator.share) $('share').hidden = false;
 const PROMPTED_KEY = 'notify-prompted';
 const sheetStatus = (t) => { $('sheetStatus').textContent = t; };
 
+// ---- Notifications: the app saves this phone's subscription on the server itself (api/subscribe.js). ----
+// The last one saved is remembered, so it's only sent again when iOS hands out a new one.
+const SAVED_KEY = 'bother-sub-saved';
+async function currentSub() {
+  if (!('PushManager' in window) || Notification.permission !== 'granted') return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+let saving = null; // one save at a time, shared by everything that asks
+function saveSub(sub) {
+  if (localStorage.getItem(SAVED_KEY) === sub.endpoint) return Promise.resolve();
+  if (!saving) saving = postSub(sub).finally(() => { saving = null; });
+  return saving;
+}
+async function postSub(sub) {
+  const r = await fetch('/api/subscribe', {
+    method: 'POST',
+    headers: { 'x-passcode': getCode(), 'content-type': 'application/json' },
+    body: JSON.stringify({ role: ROLE_KEY, subscription: sub }),
+  });
+  if (!r.ok) throw new Error('save failed ' + r.status);
+  localStorage.setItem(SAVED_KEY, sub.endpoint);
+}
+// Runs on every open: quietly saves the subscription if it's new or changed.
+async function syncSub() {
+  try {
+    const sub = await currentSub();
+    if (sub) await saveSub(sub);
+  } catch {}
+}
+
+function showOn() {
+  $('enable').hidden = true;
+  $('subOut').hidden = true;
+  $('shareRow').hidden = true;
+  $('sheetText').textContent = `Notifications are on. ${ROLE.other(names())}’s bothers will reach this phone.`;
+}
+// Fallback if saving fails (for example, no Blob store): show the code to copy, as before.
 function showCode(sub) {
   $('subOut').value = JSON.stringify(sub);
   $('subOut').hidden = false;
@@ -478,18 +517,19 @@ function showCode(sub) {
   $('enable').hidden = true;
   $('sheetText').textContent = ROLE.sheetDone(names());
 }
+async function saveAndShow(sub) {
+  try { await saveSub(sub); showOn(); } catch { showCode(sub); }
+}
 
 async function openSheet() {
   $('sheetText').textContent = ROLE.sheetIntro(names());
+  $('enable').hidden = false;
   sheetStatus('');
   $('sheet').classList.add('open');
-  // Already turned on? Show the existing code straight away instead of subscribing again.
+  // Already turned on? Make sure it's saved, and say so.
   try {
-    if ('PushManager' in window && Notification.permission === 'granted') {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) showCode(sub);
-    }
+    const sub = await currentSub();
+    if (sub) await saveAndShow(sub);
   } catch {}
 }
 
@@ -516,8 +556,7 @@ $('enable').addEventListener('click', async () => {
       const { key } = await (await fetch('/api/key')).json();
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
     }
-    showCode(sub);
-    sheetStatus('Notifications on.');
+    await saveAndShow(sub);
   } catch (e) { sheetStatus('That didn’t work: ' + e.message); }
 });
 
@@ -578,6 +617,7 @@ function showMode() {
   const locked = !getCode() && !PREVIEW;
   document.body.classList.toggle('locked', locked);
   if (PREVIEW) status('Preview: tap the button to replay.');
+  if (!locked && !PREVIEW) syncSub();
   if (!locked && !PREVIEW && ROLE.autoPrompt && !localStorage.getItem(PROMPTED_KEY)) openSheet();
 }
 showMode();

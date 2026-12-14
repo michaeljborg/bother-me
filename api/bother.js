@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const webpush = require('web-push');
-const { checkPasscode } = require('./_lib');
+const { checkPasscode, loadSub } = require('./_lib');
 
 const MESSAGES = [
   'I require attention immediately.',
@@ -10,8 +10,8 @@ const MESSAGES = [
   'Look at your phone. Yes, you.',
 ];
 
-// Each phone's subscription lives in its own environment variable (the second name is read too,
-// for deployments set up before the names changed). url is the page a tap on the notification opens.
+// Each phone's subscription is saved by its app into Blob (api/subscribe.js). If there isn't one, it's read
+// from an environment variable (the second name too, from before the rename). url is the page a tap opens.
 const TARGETS = {
   owner:   { env: ['OWNER_SUBSCRIPTION', 'MY_SUBSCRIPTION'], url: '/setup.html' }, // the owner's app
   partner: { env: ['PARTNER_SUBSCRIPTION', 'HER_SUBSCRIPTION'], url: '/' },        // the partner's page
@@ -39,16 +39,20 @@ module.exports = async (req, res) => {
   const sent = req.body && req.body.count;
   const count = Number.isInteger(sent) && sent >= 0 && sent < 1e9 ? sent : undefined;
 
-  const raw = process.env[envName];
-  if (!raw) {
-    console.log(`[bother] not set up: ${envName} is empty`);
-    return res.status(409).json({ error: 'not set up', to });
-  }
-  let sub;
-  try {
-    sub = JSON.parse(raw);
-  } catch {
-    return res.status(500).json({ error: `${envName} is not valid JSON` });
+  let sub = await loadSub(to);
+  let from = 'app';
+  if (!sub) {
+    const raw = process.env[envName];
+    if (!raw) {
+      console.log(`[bother] not set up: no saved subscription for ${to}, and ${envName} is empty`);
+      return res.status(409).json({ error: 'not set up', to });
+    }
+    try {
+      sub = JSON.parse(raw);
+      from = envName;
+    } catch {
+      return res.status(500).json({ error: `${envName} is not valid JSON` });
+    }
   }
 
   // A short id travels with the push, so the phone's "arrived" ping (api/seen.js)
@@ -62,11 +66,11 @@ module.exports = async (req, res) => {
       JSON.stringify({ title: '🔔 You’re being bothered', body, id, to, url: target.url, count }),
       { urgency: 'high' } // ask Apple to deliver now, not when it's convenient for the battery
     );
-    console.log(`[bother] sent to=${to} id=${id} count=${count ?? '-'} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
+    console.log(`[bother] sent to=${to} sub=${from} id=${id} count=${count ?? '-'} apple=${r.statusCode} apns-id=${r.headers['apns-id'] || '-'} ms=${Date.now() - started}`);
     res.status(200).json({ ok: true, id });
   } catch (e) {
     // 404/410 means the subscription expired: that phone has to send a new code.
-    console.error(`[bother] FAILED to=${to} id=${id} apple=${e.statusCode} body=${e.body || e.message} ms=${Date.now() - started}`);
+    console.error(`[bother] FAILED to=${to} sub=${from} id=${id} apple=${e.statusCode} body=${e.body || e.message} ms=${Date.now() - started}`);
     res.status(500).json({ error: 'push failed', status: e.statusCode });
   }
 };

@@ -7,7 +7,7 @@ const ROLES = {
     me: (n) => n.partner,
     other: (n) => n.owner,
     sheetTitle: () => 'Get bothered back',
-    sheetIntro: (n) => `Turn on notifications so ${n.owner} can bother you too.`,
+    sheetIntro: (n) => `Turn them on so ${n.owner} can bother you too.`,
     sheetDone: (n) => `Couldn’t save it automatically. Send this code to ${n.owner} instead.`,
     notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
     expired: (n) => `${n.owner}’s notifications stopped working. Tell them to set them up again.`,
@@ -17,8 +17,8 @@ const ROLES = {
     to: 'partner',
     me: (n) => n.owner,
     other: (n) => n.partner,
-    sheetTitle: () => 'Notifications',
-    sheetIntro: (n) => `Turn on notifications on this phone to get ${n.partner}’s bothers.`,
+    sheetTitle: () => 'Settings',
+    sheetIntro: (n) => `Turn them on to get ${n.partner}’s bothers on this phone.`,
     sheetDone: () => 'Couldn’t save it automatically. Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
     notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open their app and send you their code.`,
     expired: (n) => `${n.partner}’s notifications stopped working. Ask them to send you a new code.`,
@@ -407,24 +407,40 @@ document.body.insertAdjacentHTML('beforeend', `
     </svg>
   </button>
   <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <h1 id="sheetTitle"></h1>
-    <p id="sheetText"></p>
-    <button class="plain solid" id="enable">Turn on notifications</button>
-    <textarea id="subOut" readonly hidden aria-label="Your notification code"></textarea>
-    <div class="row" id="shareRow" hidden>
-      <button class="plain solid" id="share" hidden>Send code</button>
-      <button class="plain" id="copy">Copy code</button>
+    <header class="sheet-head">
+      <h1 id="sheetTitle"></h1>
+      <button class="done-btn" id="closeSheet">Done</button>
+    </header>
+    <div class="card">
+      <h2>Notifications</h2>
+      <p class="card-text" id="sheetText"></p>
+      <button class="btn primary" id="enable">Turn on notifications</button>
+      <textarea id="subOut" readonly hidden aria-label="Your notification code"></textarea>
+      <div class="btn-row" id="shareRow" hidden>
+        <button class="btn primary" id="share" hidden>Send code</button>
+        <button class="btn" id="copy">Copy code</button>
+      </div>
+      <p class="note" id="sheetStatus" role="status"></p>
     </div>
-    <p id="sheetStatus" role="status"></p>
-    <div class="pic">
+    <form class="card" id="namesForm" hidden>
+      <h2>Names</h2>
+      <label class="field"><span>You</span><input id="ownerName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
+      <label class="field"><span>Them</span><input id="partnerName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
+      <button class="btn primary" type="submit" id="namesSave" disabled>Save names</button>
+      <p class="note" id="namesStatus" role="status"></p>
+    </form>
+    <div class="card">
       <h2>Picture</h2>
-      <div class="row">
-        <button class="plain" id="picPick">Change picture</button>
-        <button class="plain" id="picDel">Remove</button>
+      <div class="pic-row">
+        <div class="thumb"><img id="picThumb" alt="" hidden><span id="picEmpty">None yet</span></div>
+        <div class="pic-actions">
+          <button class="btn primary" id="picPick">Change</button>
+          <button class="btn" id="picDel">Remove</button>
+        </div>
       </div>
       <input type="file" id="picFile" accept="image/*" hidden>
+      <p class="note" id="picStatus" role="status"></p>
     </div>
-    <button class="plain" id="closeSheet">Close</button>
   </section>`);
 applyNames();
 
@@ -470,7 +486,31 @@ if ('serviceWorker' in navigator) {
 if (navigator.share) $('share').hidden = false;
 
 const PROMPTED_KEY = 'notify-prompted';
-const sheetStatus = (t) => { $('sheetStatus').textContent = t; };
+const setNote = (id, t, bad) => { $(id).textContent = t; $(id).classList.toggle('bad', !!bad); };
+const sheetStatus = (t) => setNote('sheetStatus', t, true);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Runs fn with the button showing it's working, then briefly showing it worked. Keeps the button's width,
+// so nothing around it moves. Errors are passed on to the caller.
+async function busy(btn, working, fn, done) {
+  const label = btn.textContent;
+  btn.style.minWidth = btn.offsetWidth + 'px';
+  btn.disabled = true;
+  btn.classList.add('busy');
+  btn.textContent = working;
+  try {
+    await fn();
+    btn.classList.replace('busy', 'ok');
+    btn.textContent = done;
+    await sleep(1400);
+  } finally {
+    btn.classList.remove('busy', 'ok');
+    btn.textContent = label;
+    btn.style.minWidth = '';
+    btn.disabled = false;
+    btn.dispatchEvent(new Event('settled'));
+  }
+}
 
 // ---- Notifications: the app saves this phone's subscription on the server itself (api/subscribe.js). ----
 // The last one saved is remembered, so it's only sent again when iOS hands out a new one.
@@ -503,29 +543,35 @@ async function syncSub() {
   } catch {}
 }
 
-function showOn() {
-  $('enable').hidden = true;
-  $('subOut').hidden = true;
-  $('shareRow').hidden = true;
-  $('sheetText').textContent = `Notifications are on. ${ROLE.other(names())}’s bothers will reach this phone.`;
+// The notifications card: "off" (button to turn on), "on", or "code" (saving failed: show the code to copy).
+let notif = 'off';
+function renderNotif() {
+  const on = notif === 'on', code = notif === 'code';
+  const btn = $('enable');
+  btn.hidden = code;
+  btn.disabled = on;
+  btn.classList.toggle('ok', on);
+  btn.textContent = on ? '✓ On' : 'Turn on notifications';
+  $('subOut').hidden = $('shareRow').hidden = !code;
+  $('sheetText').textContent = on ? `${ROLE.other(names())}’s bothers reach this phone.`
+    : code ? ROLE.sheetDone(names()) : ROLE.sheetIntro(names());
 }
-// Fallback if saving fails (for example, no Blob store): show the code to copy, as before.
-function showCode(sub) {
-  $('subOut').value = JSON.stringify(sub);
-  $('subOut').hidden = false;
-  $('shareRow').hidden = false;
-  $('enable').hidden = true;
-  $('sheetText').textContent = ROLE.sheetDone(names());
+function setNotif(state, sub) {
+  notif = state;
+  if (sub) $('subOut').value = JSON.stringify(sub);
+  renderNotif();
 }
 async function saveAndShow(sub) {
-  try { await saveSub(sub); showOn(); } catch { showCode(sub); }
+  try { await saveSub(sub); setNotif('on'); } catch { setNotif('code', sub); }
 }
 
 async function openSheet() {
-  $('sheetText').textContent = ROLE.sheetIntro(names());
-  $('enable').hidden = false;
-  sheetStatus('');
+  for (const id of ['sheetStatus', 'namesStatus', 'picStatus']) setNote(id, '');
+  fillNames();
+  renderThumb();
+  renderNotif();
   $('sheet').classList.add('open');
+  $('sheet').scrollTop = 0;
   // Already turned on? Make sure it's saved, and say so.
   try {
     const sub = await currentSub();
@@ -546,10 +592,15 @@ function b64ToBytes(s) {
 }
 
 $('enable').addEventListener('click', async () => {
+  const btn = $('enable');
+  sheetStatus('');
+  if (!('PushManager' in window)) return sheetStatus('Open this app from its Home Screen icon, then try again.');
+  btn.disabled = true;
+  btn.classList.add('busy');
+  btn.textContent = 'Turning on…';
   try {
-    if (!('PushManager' in window)) return sheetStatus('Open this app from its Home Screen icon, then try again.');
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return sheetStatus('Notifications are off. Allow them in Settings → Notifications.');
+    if (perm !== 'granted') throw new Error('Notifications are off. Allow them in Settings → Notifications.');
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
@@ -557,20 +608,70 @@ $('enable').addEventListener('click', async () => {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
     }
     await saveAndShow(sub);
-  } catch (e) { sheetStatus('That didn’t work: ' + e.message); }
+  } catch (e) {
+    sheetStatus(e.message.startsWith('Notifications are off') ? e.message : 'That didn’t work: ' + e.message);
+  } finally {
+    btn.classList.remove('busy');
+    renderNotif();
+  }
 });
 
 $('share').addEventListener('click', async () => {
-  try { await navigator.share({ text: $('subOut').value }); sheetStatus('Sent.'); }
-  catch (e) { if (e.name !== 'AbortError') sheetStatus('Couldn’t open sharing. Use Copy code instead.'); }
+  try { await navigator.share({ text: $('subOut').value }); } catch (e) {
+    if (e.name !== 'AbortError') sheetStatus('Couldn’t open sharing. Use Copy code instead.');
+  }
 });
-
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('subOut').value); sheetStatus('Copied.'); }
+  try { await busy($('copy'), 'Copying…', () => navigator.clipboard.writeText($('subOut').value), '✓ Copied'); }
   catch { $('subOut').select(); sheetStatus('Select the text and copy it manually.'); }
 });
 
-// ---- Picture upload: shrink big photos on the phone first, then send them with the passcode. ----
+// ---- Names: set from the owner's app, saved on the server for both phones. ----
+if (ROLE_KEY === 'owner') $('namesForm').hidden = false;
+const typedNames = () => ({ owner: $('ownerName').value.trim(), partner: $('partnerName').value.trim() });
+// Save is only tappable when both names are filled in and something changed.
+function updateNamesSave() {
+  const t = typedNames();
+  $('namesSave').disabled = !t.owner || !t.partner || (NAMES && t.owner === NAMES.owner && t.partner === NAMES.partner);
+}
+function fillNames() {
+  if (NAMES) { $('ownerName').value = NAMES.owner; $('partnerName').value = NAMES.partner; }
+  updateNamesSave();
+}
+for (const id of ['ownerName', 'partnerName']) $(id).addEventListener('input', () => { setNote('namesStatus', ''); updateNamesSave(); });
+$('namesSave').addEventListener('settled', updateNamesSave);
+$('namesForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setNote('namesStatus', '');
+  try {
+    await busy($('namesSave'), 'Saving…', async () => {
+      const r = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'x-passcode': getCode(), 'content-type': 'application/json' },
+        body: JSON.stringify(typedNames()),
+      });
+      if (r.status === 401) throw new Error('The passcode didn’t work.');
+      if (!r.ok) throw new Error('That didn’t go through. Try again.');
+      NAMES = await r.json();
+      try { localStorage.setItem(NAMES_KEY, JSON.stringify(NAMES)); } catch {}
+      applyNames();
+      renderNotif();
+    }, '✓ Saved');
+  } catch (err) { setNote('namesStatus', err.message, true); }
+});
+
+// ---- Picture: a preview of the current one, and upload / remove. ----
+function renderThumb() {
+  const has = !document.body.classList.contains('no-art') && !!art.getAttribute('src');
+  $('picThumb').hidden = !has;
+  $('picEmpty').hidden = has;
+  if (has) $('picThumb').src = art.src;
+  $('picDel').disabled = !has;
+}
+art.addEventListener('load', renderThumb);
+art.addEventListener('error', renderThumb);
+
+// Shrink big photos on the phone first, then send them with the passcode.
 async function shrink(file) {
   if (file.type === 'image/svg+xml' || file.type === 'image/gif') return file; // keep these as they are
   const bmp = await createImageBitmap(file);
@@ -590,26 +691,26 @@ async function sendPicture(method, body, type) {
   if (r.status === 415) throw new Error('That isn’t a picture this app can use.');
   if (!r.ok) throw new Error('That didn’t go through. Try again.');
 }
-$('picPick').addEventListener('click', () => $('picFile').click());
+$('picPick').addEventListener('click', () => { setNote('picStatus', ''); $('picFile').click(); });
 $('picFile').addEventListener('change', async () => {
   const file = $('picFile').files[0];
   $('picFile').value = '';
   if (!file) return;
-  sheetStatus('Uploading…');
   try {
-    const img = await shrink(file);
-    await sendPicture('POST', img, img.type);
-    loadArt(true);
-    sheetStatus('Picture updated. The other phone gets it within a couple of minutes.');
-  } catch (e) { sheetStatus(e.message || 'That didn’t work.'); }
+    await busy($('picPick'), 'Uploading…', async () => {
+      const img = await shrink(file);
+      await sendPicture('POST', img, img.type);
+      loadArt(true);
+    }, '✓ Updated');
+  } catch (e) { setNote('picStatus', e.message || 'That didn’t work.', true); }
 });
 $('picDel').addEventListener('click', async () => {
   if (!confirm('Remove the picture from both phones?')) return;
+  setNote('picStatus', '');
   try {
-    await sendPicture('DELETE');
-    loadArt(true);
-    sheetStatus('Picture removed.');
-  } catch (e) { sheetStatus(e.message); }
+    await busy($('picDel'), 'Removing…', async () => { await sendPicture('DELETE'); loadArt(true); }, '✓ Removed');
+  } catch (e) { setNote('picStatus', e.message, true); }
+  renderThumb();
 });
 
 // ---- Show the passcode form until a passcode is saved. ----

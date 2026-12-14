@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Alex</title>
+<title>Bother Me</title>
 <link rel="manifest" href="/manifest-setup.json">
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Alex">
+<meta name="apple-mobile-web-app-title" content="Bother Me">
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 </head>
-<!-- Your phone (the "Alex" app): this button bothers her. Notification setup is behind the bell in the corner.
-     Logic and styles are shared with index.html in app.js / app.css. -->
-<body data-role="him">
+<!-- The owner's phone, installed as its own Home Screen app named after the partner: this button bothers
+     the partner. Notification setup and the picture are behind the bell. Shared logic is in app.js / app.css. -->
+<body data-role="owner">
  <div id="top">
   <main id="bother">
-    <button id="big" aria-label="Bother her">Bother<br>her</button>
+    <button id="big" aria-label="Bother">Bother</button>
   </main>
 
   <form id="unlock">
@@ -26,7 +26,7 @@
   </form>
   <p id="status" role="status"></p>
  </div>
-  <img id="art" src="/portrait.svg" alt="" draggable="false">
+  <img id="art" alt="" draggable="false">
 
 <script src="/app.js"></script>
 </body>

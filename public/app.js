@@ -1,35 +1,76 @@
-// Shared by both phones' pages. <body data-role="her"> is her page (index.html),
-// <body data-role="him"> is yours (setup.html, the "Alex" app). Each one sends to the other phone.
+// Shared by both phones' pages. <body data-role="partner"> is the partner's page (index.html),
+// <body data-role="owner"> is the owner's (setup.html). Each one sends to the other phone.
+// The two names come from Vercel (OWNER_NAME, PARTNER_NAME) through /api/config.
 const ROLES = {
-  her: {
-    to: 'him',
-    me: 'Alex',
-    partner: 'Sam',
-    sheetTitle: 'Get bothered back',
-    sheetIntro: 'Turn on notifications, then send Sam your code so he can bother you too.',
-    sheetDone: 'Send this code to Sam. Once he adds it, his bothers reach you.',
-    notSetUp: 'He can’t be bothered right now. Try again later.',
-    expired: 'His notifications stopped working. Tell him to set them up again.',
-    autoPrompt: true, // her first open after this update shows the sheet once
+  partner: {
+    to: 'owner',
+    me: (n) => n.partner,
+    other: (n) => n.owner,
+    sheetTitle: () => 'Get bothered back',
+    sheetIntro: (n) => `Turn on notifications, then send ${n.owner} your code so they can bother you too.`,
+    sheetDone: (n) => `Send this code to ${n.owner}. Once they add it, their bothers reach you.`,
+    notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
+    expired: (n) => `${n.owner}’s notifications stopped working. Tell them to set them up again.`,
+    autoPrompt: true, // the partner's first open shows the sheet once
   },
-  him: {
-    to: 'her',
-    me: 'Sam',
-    partner: 'Alex',
-    sheetTitle: 'Notifications',
-    sheetIntro: 'Turn on notifications on this phone to get her bothers.',
-    sheetDone: 'Save this code as MY_SUBSCRIPTION in Vercel, then redeploy.',
-    notSetUp: 'She hasn’t turned on notifications yet. Ask her to open her app and send you her code.',
-    expired: 'Her notifications stopped working. Ask her to send you a new code.',
+  owner: {
+    to: 'partner',
+    me: (n) => n.owner,
+    other: (n) => n.partner,
+    sheetTitle: () => 'Notifications',
+    sheetIntro: (n) => `Turn on notifications on this phone to get ${n.partner}’s bothers.`,
+    sheetDone: () => 'Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
+    notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open their app and send you their code.`,
+    expired: (n) => `${n.partner}’s notifications stopped working. Ask them to send you a new code.`,
     autoPrompt: false,
   },
 };
-const ROLE = ROLES[document.body.dataset.role] || ROLES.her;
+// Pages from before the rename used "her" and "him".
+const ROLE = ROLES[{ her: 'partner', him: 'owner' }[document.body.dataset.role] || document.body.dataset.role] || ROLES.partner;
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+
+// ---- Names: remembered on the phone so the button is right from the first frame, then refreshed. ----
+const NAMES_KEY = 'bother-names';
+let NAMES = (() => { try { return JSON.parse(localStorage.getItem(NAMES_KEY)) || null; } catch { return null; } })();
+function applyNames() {
+  const other = NAMES ? ROLE.other(NAMES) : '';
+  const big = $('big');
+  big.replaceChildren('Bother');
+  if (other) {
+    big.append(document.createElement('br'), other);
+    // Long names get smaller so they fit in the circle.
+    big.style.fontSize = other.length > 8 ? `max(1.3rem, ${(2.6 * 8 / other.length).toFixed(2)}rem)` : '';
+  }
+  big.setAttribute('aria-label', other ? `Bother ${other}` : 'Bother');
+  // The owner's app is named after the partner (used when it's added to the Home Screen).
+  if (NAMES && document.body.dataset.role === 'owner') {
+    document.title = NAMES.partner;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', NAMES.partner);
+  }
+  if ($('sheetTitle')) $('sheetTitle').textContent = ROLE.sheetTitle(NAMES);
+}
+applyNames();
+fetch('/api/config').then((r) => r.ok ? r.json() : null).then((n) => {
+  if (!n || !n.owner || !n.partner) return;
+  NAMES = n;
+  try { localStorage.setItem(NAMES_KEY, JSON.stringify(n)); } catch {}
+  applyNames();
+}).catch(() => {});
+const names = () => NAMES || { owner: 'them', partner: 'them' };
+
+// ---- Picture under the button, from /api/picture (uploaded from the bell sheet). ----
+// Whether there was one last time is remembered, so the layout doesn't jump while it loads.
+const ART_KEY = 'bother-has-art';
+const art = $('art');
+document.body.classList.toggle('no-art', localStorage.getItem(ART_KEY) === '0');
+art.addEventListener('load', () => { document.body.classList.remove('no-art'); localStorage.setItem(ART_KEY, '1'); });
+art.addEventListener('error', () => { document.body.classList.add('no-art'); localStorage.setItem(ART_KEY, '0'); });
+const loadArt = (fresh) => { art.src = '/api/picture' + (fresh ? '?t=' + Date.now() : ''); };
+loadArt(false);
 
 // No zooming: iOS ignores user-scalable=no in some cases, so also block its pinch and double-tap gestures.
 for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) {
@@ -336,9 +377,9 @@ big.addEventListener('click', async (e) => {
       status('Bothered.');
       if (n % MILESTONE === 0) celebrate(n); else sfx.sent();
     } else if (r.status === 409) {
-      status(ROLE.notSetUp);
+      status(ROLE.notSetUp(names()));
     } else if (body.status === 404 || body.status === 410) {
-      status(ROLE.expired);
+      status(ROLE.expired(names()));
     } else {
       status('That didn’t go through. Try again.');
     }
@@ -374,16 +415,24 @@ document.body.insertAdjacentHTML('beforeend', `
       <button class="plain" id="copy">Copy code</button>
     </div>
     <p id="sheetStatus" role="status"></p>
+    <div class="pic">
+      <h2>Picture</h2>
+      <div class="row">
+        <button class="plain" id="picPick">Change picture</button>
+        <button class="plain" id="picDel">Remove</button>
+      </div>
+      <input type="file" id="picFile" accept="image/*" hidden>
+    </div>
     <button class="plain" id="closeSheet">Close</button>
   </section>`);
-$('sheetTitle').textContent = ROLE.sheetTitle;
+applyNames();
 
 // Leaderboard: both totals, highest first, with a crown for whoever's ahead.
 const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3l4.27-3.67a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.27 3.67a1 1 0 0 0 1.52-.3z"/><path d="M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 async function renderBoard() {
   const people = [
-    { who: ROLE.me, n: getMine() },
-    { who: ROLE.partner, n: await partnerCount() },
+    { who: ROLE.me(names()), n: getMine() },
+    { who: ROLE.other(names()), n: await partnerCount() },
   ].sort((a, b) => b.n - a.n);
   const tied = people[0].n === people[1].n;
   $('ranks').replaceChildren(...people.map((p, i) => {
@@ -427,11 +476,11 @@ function showCode(sub) {
   $('subOut').hidden = false;
   $('shareRow').hidden = false;
   $('enable').hidden = true;
-  $('sheetText').textContent = ROLE.sheetDone;
+  $('sheetText').textContent = ROLE.sheetDone(names());
 }
 
 async function openSheet() {
-  $('sheetText').textContent = ROLE.sheetIntro;
+  $('sheetText').textContent = ROLE.sheetIntro(names());
   sheetStatus('');
   $('sheet').classList.add('open');
   // Already turned on? Show the existing code straight away instead of subscribing again.
@@ -480,6 +529,48 @@ $('share').addEventListener('click', async () => {
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('subOut').value); sheetStatus('Copied.'); }
   catch { $('subOut').select(); sheetStatus('Select the text and copy it manually.'); }
+});
+
+// ---- Picture upload: shrink big photos on the phone first, then send them with the passcode. ----
+async function shrink(file) {
+  if (file.type === 'image/svg+xml' || file.type === 'image/gif') return file; // keep these as they are
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  // PNG keeps a transparent background; photos become JPEG to stay small.
+  const type = file.type === 'image/png' || file.type === 'image/webp' ? 'image/png' : 'image/jpeg';
+  return await new Promise((res) => c.toBlob(res, type, 0.88));
+}
+async function sendPicture(method, body, type) {
+  const r = await fetch('/api/picture', { method, body,
+    headers: { 'x-passcode': getCode(), ...(type ? { 'x-content-type': type, 'content-type': 'application/octet-stream' } : {}) } });
+  if (r.status === 401) throw new Error('The passcode didn’t work.');
+  if (r.status === 413) throw new Error('That picture is too big.');
+  if (r.status === 415) throw new Error('That isn’t a picture this app can use.');
+  if (!r.ok) throw new Error('That didn’t go through. Try again.');
+}
+$('picPick').addEventListener('click', () => $('picFile').click());
+$('picFile').addEventListener('change', async () => {
+  const file = $('picFile').files[0];
+  $('picFile').value = '';
+  if (!file) return;
+  sheetStatus('Uploading…');
+  try {
+    const img = await shrink(file);
+    await sendPicture('POST', img, img.type);
+    loadArt(true);
+    sheetStatus('Picture updated. The other phone gets it within a couple of minutes.');
+  } catch (e) { sheetStatus(e.message || 'That didn’t work.'); }
+});
+$('picDel').addEventListener('click', async () => {
+  if (!confirm('Remove the picture from both phones?')) return;
+  try {
+    await sendPicture('DELETE');
+    loadArt(true);
+    sheetStatus('Picture removed.');
+  } catch (e) { sheetStatus(e.message); }
 });
 
 // ---- Show the passcode form until a passcode is saved. ----

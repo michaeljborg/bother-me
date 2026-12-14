@@ -10,11 +10,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 </head>
-<!-- Her phone: this button bothers Sam. Logic and styles are shared with setup.html in app.js / app.css. -->
-<body data-role="her">
+<!-- The partner's phone: this button bothers the owner. Names and the picture come from /api/config and
+     /api/picture. Logic and styles are shared with setup.html in app.js / app.css. -->
+<body data-role="partner">
  <div id="top">
   <main id="bother">
-    <button id="big" aria-label="Bother him">Bother<br>him</button>
+    <button id="big" aria-label="Bother">Bother</button>
   </main>
 
   <form id="unlock">
@@ -24,7 +25,7 @@
   </form>
   <p id="status" role="status"></p>
  </div>
-  <img id="art" src="/portrait.svg" alt="" draggable="false">
+  <img id="art" alt="" draggable="false">
 
 <script src="/app.js"></script>
 </body>

@@ -57,7 +57,7 @@ self.addEventListener('push', (e) => {
   ]));
 });
 
-// Tapping opens this phone's own page: the button page on hers, the "Alex" app on yours.
+// Tapping opens this phone's own page: the main page on the partner's phone, the setup.html app on the owner's.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const d = e.notification.data || {};

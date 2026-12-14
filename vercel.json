@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/manifest-setup.json", "destination": "/api/manifest" }
+  ]
+}

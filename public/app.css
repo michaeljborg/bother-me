@@ -24,6 +24,9 @@ body:not(.locked) #status { order:-1; }
   pointer-events:none; -webkit-user-drag:none; }
 body.locked { padding-bottom:env(safe-area-inset-bottom); }
 body.locked #bother, body.locked #art, body:not(.locked) #unlock { display:none; }
+/* No picture uploaded: the button sits in the middle of the screen instead. */
+body.no-art #art { display:none; }
+body.no-art:not(.locked) #top { justify-content:center; padding-bottom:env(safe-area-inset-bottom); }
 
 /* The button: a glossy plastic toy. Pressing snaps it down fast; letting go springs it back with a little overshoot.
    The .pressed class is set from the touch itself in app.js, because iOS barely shows :active on a quick tap. */
@@ -132,4 +135,7 @@ body.board-open #trophy { z-index:4; background:var(--ink); color:var(--bg); }
 #subOut { width:100%; max-width:26rem; height:7rem; font-size:.7rem; border-radius:12px; padding:.75rem;
   border:2px solid var(--ink); background:transparent; color:var(--ink); }
 #sheetStatus { min-height:1.4em; color:var(--muted); }
+.sheet .pic { display:flex; flex-direction:column; align-items:center; gap:.6rem; padding-top:1rem;
+  border-top:2px solid color-mix(in srgb, var(--ink) 15%, transparent); width:100%; max-width:22rem; }
+.sheet .pic h2 { margin:0; font-size:1rem; color:var(--muted); font-weight:600; }
 [hidden] { display:none !important; }

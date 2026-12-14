@@ -1,11 +1,6 @@
 const crypto = require('crypto');
 const webpush = require('web-push');
-
-// Constant-time compare (hash first so lengths always match).
-function sameCode(a, b) {
-  const h = (s) => crypto.createHash('sha256').update(String(s)).digest();
-  return crypto.timingSafeEqual(h(a), h(b));
-}
+const { checkPasscode } = require('./_lib');
 
 const MESSAGES = [
   'I require attention immediately.',
@@ -15,22 +10,17 @@ const MESSAGES = [
   'Look at your phone. Yes, you.',
 ];
 
-// Each phone's subscription lives in its own environment variable.
-// url is the page a tap on the notification opens on that phone.
+// Each phone's subscription lives in its own environment variable (the second name is read too,
+// for deployments set up before the names changed). url is the page a tap on the notification opens.
 const TARGETS = {
-  him: { env: 'MY_SUBSCRIPTION', url: '/setup.html' }, // your phone, the "Alex" app
-  her: { env: 'HER_SUBSCRIPTION', url: '/' },          // her phone, the button page
+  owner:   { env: ['OWNER_SUBSCRIPTION', 'MY_SUBSCRIPTION'], url: '/setup.html' }, // the owner's app
+  partner: { env: ['PARTNER_SUBSCRIPTION', 'HER_SUBSCRIPTION'], url: '/' },        // the partner's page
 };
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
 
-  const expected = process.env.BOTHER_PASSCODE;
-  if (!expected) return res.status(500).json({ error: 'BOTHER_PASSCODE is not set' });
-  if (!sameCode(req.headers['x-passcode'] || '', expected)) {
-    console.log('[bother] rejected: wrong passcode');
-    return res.status(401).json({ error: 'wrong passcode' });
-  }
+  if (!checkPasscode(req, res, 'bother')) return;
 
   webpush.setVapidDetails(
     'mailto:' + (process.env.CONTACT_EMAIL || 'you@example.com'),
@@ -38,25 +28,27 @@ module.exports = async (req, res) => {
     process.env.VAPID_PRIVATE_KEY
   );
 
-  // Who gets this bother. Her page sends to "him" (your phone); your page sends to "her".
-  // No target means "him", so an older copy of her page keeps working.
-  const to = (req.body && req.body.to) === 'her' ? 'her' : 'him';
+  // Who gets this bother. The partner's page sends to "owner"; the owner's page sends to "partner".
+  // Older pages send "him"/"her", or nothing (meaning the owner), so they keep working.
+  const asked = req.body && req.body.to;
+  const to = asked === 'partner' || asked === 'her' ? 'partner' : 'owner';
   const target = TARGETS[to];
+  const envName = target.env.find((n) => process.env[n]) || target.env[0];
   // The sender's running total for the leaderboard. The server keeps nothing: it just passes the number
   // along in the push, and the receiving phone saves it. Older pages don't send one.
   const sent = req.body && req.body.count;
   const count = Number.isInteger(sent) && sent >= 0 && sent < 1e9 ? sent : undefined;
 
-  const raw = process.env[target.env];
+  const raw = process.env[envName];
   if (!raw) {
-    console.log(`[bother] not set up: ${target.env} is empty`);
+    console.log(`[bother] not set up: ${envName} is empty`);
     return res.status(409).json({ error: 'not set up', to });
   }
   let sub;
   try {
     sub = JSON.parse(raw);
   } catch {
-    return res.status(500).json({ error: `${target.env} is not valid JSON` });
+    return res.status(500).json({ error: `${envName} is not valid JSON` });
   }
 
   // A short id travels with the push, so the phone's "arrived" ping (api/seen.js)

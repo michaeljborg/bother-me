@@ -100,8 +100,165 @@ const sfx = (() => {
       tone(c, 'sine', 880, 880, t, 0.14, 0.16);
       tone(c, 'sine', 1320, 1320, t + 0.09, 0.22, 0.16);
     },
+    // Milestone, part 1: a drumroll that speeds up and swells, about 1.1 s.
+    drumroll() {
+      const c = audio(); if (!c) return;
+      const t0 = c.currentTime;
+      let t = 0, gap = 0.11, i = 0;
+      while (t < 1.05) {
+        const n = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain();
+        n.buffer = noiseBuf(c); lp.type = 'lowpass'; lp.frequency.value = 900 + i * 40;
+        g.gain.value = 0.25 + (t / 1.05) * 0.6;
+        n.connect(lp).connect(g).connect(c.destination); n.start(t0 + t);
+        tone(c, 'triangle', 160, 90, t0 + t, 0.06, 0.12 + (t / 1.05) * 0.2);
+        t += gap; gap = Math.max(0.03, gap * 0.9); i++;
+      }
+    },
+    // Milestone, part 2: a boom, then a fanfare that climbs, lands on a big held chord and sparkles.
+    fanfare() {
+      const c = audio(); if (!c) return;
+      const t = c.currentTime;
+      tone(c, 'sine', 140, 38, t, 0.7, 0.9);                       // boom
+      const n = c.createBufferSource(), g = c.createGain();
+      n.buffer = noiseBuf(c); g.gain.value = 0.9; n.connect(g).connect(c.destination); n.start(t);
+      const run = [523, 659, 784, 1047, 784, 1047, 1319];
+      run.forEach((f, i) => tone(c, 'triangle', f, f, t + 0.15 + i * 0.1, 0.2, 0.22));
+      const hold = t + 0.15 + run.length * 0.1;
+      for (const f of [262, 523, 659, 784, 1047]) {
+        tone(c, 'triangle', f, f, hold, 1.8, 0.09);
+        tone(c, 'sine', f * 1.003, f * 1.003, hold, 1.8, 0.06);    // slight detune for a fuller sound
+      }
+      for (let i = 0; i < 8; i++) {                                // sparkles on top
+        const f = 1568 + Math.random() * 1600;
+        tone(c, 'sine', f, f * 1.2, hold + 0.3 + i * 0.16 + Math.random() * 0.05, 0.15, 0.05);
+      }
+    },
   };
 })();
+
+// ---- Milestone: every 1,000th bother gets a full show, about 7 seconds long. ----
+// 0–1.1 s: lights dim, the button trembles and glows, drumroll.
+// 1.1 s:   flash, shake, boom: confetti blasts out of the button and the number counts up.
+// 1.8 s:   confetti cannons from both bottom corners.  2.6 s: confetti rains from the top.
+// ~6 s:    everything fades away.
+const MILESTONE = 1000;
+let party = null; // the running celebration, so a replay can clear it first
+function celebrate(n) {
+  if (party) party.stop();
+  const timers = [], els = [];
+  let raf = 0;
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const add = (el) => { document.body.appendChild(el); els.push(el); return el; };
+  const stop = () => {
+    timers.forEach(clearTimeout); cancelAnimationFrame(raf); els.forEach((e) => e.remove());
+    big.classList.remove('charging'); document.body.classList.remove('shake'); party = null;
+  };
+  party = { stop };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const box = big.getBoundingClientRect();
+  // From the button's middle, or low in the middle of the screen if the button isn't showing (passcode form).
+  const ox = box.width ? box.left + box.width / 2 : innerWidth / 2;
+  const oy = box.width ? box.top + box.height / 2 : innerHeight * 0.65;
+
+  // Lights down, with a spotlight on the button.
+  const dim = add(document.createElement('div'));
+  dim.className = 'mdim';
+  dim.style.setProperty('--x', ox + 'px'); dim.style.setProperty('--y', oy + 'px');
+
+  // Build-up.
+  sfx.drumroll();
+  if (navigator.vibrate) navigator.vibrate([30, 70, 30, 60, 30, 50, 30, 40, 30, 30, 30, 20, 30, 20, 30]);
+  if (!calm) big.classList.add('charging');
+
+  // The big moment.
+  at(1100, () => {
+    big.classList.remove('charging');
+    sfx.fanfare();
+    if (navigator.vibrate) navigator.vibrate([250, 80, 120, 80, 400]);
+    add(Object.assign(document.createElement('div'), { className: 'mflash' }));
+    if (!calm) {
+      document.body.classList.add('shake');
+      at(1700, () => document.body.classList.remove('shake'));
+      for (let i = 0; i < 3; i++) at(1100 + i * 140, () => {
+        const r = add(document.createElement('div'));
+        r.className = 'mshock';
+        r.style.left = ox + 'px'; r.style.top = oy + 'px';
+      });
+    }
+
+    const banner = add(document.createElement('div'));
+    banner.className = 'milestone';
+    banner.innerHTML = '<span class="mstar">★ ★ ★</span><span class="mnum"></span><span class="mlabel">bothers!</span>';
+    const num = banner.querySelector('.mnum');
+    // Count up from 0 to the milestone, slowing down as it gets there.
+    const t0 = performance.now(), dur = calm ? 0 : 1000;
+    (function count(now) {
+      const p = dur ? Math.min(1, (now - t0) / dur) : 1;
+      num.textContent = Math.round(n * (1 - (1 - p) ** 3)).toLocaleString();
+      if (p < 1) requestAnimationFrame(count); else banner.classList.add('landed');
+    })(t0);
+  });
+  at(7000, stop);
+  if (calm) return;
+
+  // Confetti, all drawn on one canvas over the whole page.
+  const cv = add(document.createElement('canvas'));
+  cv.className = 'confetti';
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const colors = [css.getPropertyValue('--btn').trim(), '#FFC83D', '#7C5CFF', '#3DDC97', '#FF8AD8', '#FFFFFF', '#FFD700'];
+  const bits = [];
+  const spawn = (count, x, y, angle, spread, speed, kind) => {
+    for (let i = 0; i < count; i++) {
+      const a = angle + (Math.random() - 0.5) * spread;
+      const v = speed * (0.55 + Math.random() * 0.7);
+      const shape = Math.random();
+      bits.push({ x: typeof x === 'function' ? x() : x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+        r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.4, sway: Math.random() * 6.3,
+        w: 6 + Math.random() * 7, h: 4 + Math.random() * 7, c: colors[(Math.random() * colors.length) | 0],
+        shape: kind === 'rain' && shape < 0.25 ? 'heart' : shape < 0.3 ? 'dot' : shape < 0.4 ? 'star' : 'paper',
+        drag: kind === 'rain' ? 0.96 : 0.985, grav: kind === 'rain' ? 0.06 : 0.3 });
+    }
+  };
+  const UP = -Math.PI / 2;
+  at(1100, () => spawn(220, ox, oy, UP, Math.PI * 2, 17, 'burst'));              // blast in every direction
+  at(1800, () => { spawn(110, 0, innerHeight, UP + 0.55, 0.5, 24, 'cannon');      // left corner cannon
+                   spawn(110, innerWidth, innerHeight, UP - 0.55, 0.5, 24, 'cannon'); });
+  for (let i = 0; i < 6; i++) at(2600 + i * 300, () => spawn(30, () => Math.random() * innerWidth, -20, Math.PI / 2, 0.6, 2, 'rain'));
+
+  const heart = (s) => { g.beginPath(); g.moveTo(0, s * 0.3);
+    g.bezierCurveTo(-s, -s * 0.4, -s * 0.4, -s, 0, -s * 0.35); g.bezierCurveTo(s * 0.4, -s, s, -s * 0.4, 0, s * 0.3); g.fill(); };
+  const star = (s) => { g.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.45 : s, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.fill(); };
+  const start = performance.now();
+  (function frame(now) {
+    const t = now - start;
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    g.globalAlpha = Math.min(1, Math.max(0, (7000 - t) / 1200)); // fade out over the last 1.2 s
+    for (const b of bits) {
+      b.vy += b.grav; b.vx *= b.drag; b.vy *= b.drag;
+      b.sway += 0.08;
+      b.x += b.vx + Math.sin(b.sway) * 0.6; b.y += b.vy; b.r += b.vr;
+      if (b.y > innerHeight + 30) continue;
+      g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.fillStyle = b.c;
+      if (b.shape === 'dot') { g.beginPath(); g.arc(0, 0, b.w / 2, 0, 7); g.fill(); }
+      else if (b.shape === 'heart') heart(b.w * 0.9);
+      else if (b.shape === 'star') star(b.w * 0.8);
+      else g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.r * 2))); // paper flutter
+      g.restore();
+    }
+    if (t < 7000) raf = requestAnimationFrame(frame);
+  })(start);
+}
+// Preview mode: open the page with #party on the end. It skips the passcode, plays the celebration once,
+// and then every press of the button replays it instead of sending a bother.
+const PREVIEW = location.hash === '#party';
+if (PREVIEW) addEventListener('load', () => setTimeout(() => celebrate(MILESTONE), 400));
 
 // ---- Press animation, driven by the touch so it shows even on the quickest tap. ----
 const big = $('big');
@@ -155,6 +312,7 @@ async function partnerCount() {
 
 // ---- The big button: sends a bother to the other phone. ----
 big.addEventListener('click', async (e) => {
+  if (PREVIEW) { if (e.detail === 0) { pressDown(); pressUp(); } status('Preview: tap to replay.'); return celebrate(MILESTONE); }
   if (e.detail === 0) { pressDown(); pressUp(); } // keyboard press: no touch, so animate here
   if (navigator.vibrate) navigator.vibrate(40);
   status('Sending…');
@@ -176,7 +334,7 @@ big.addEventListener('click', async (e) => {
       status('That passcode didn’t work. Enter it again.');
     } else if (r.ok) {
       status('Bothered.');
-      sfx.sent();
+      if (n % MILESTONE === 0) celebrate(n); else sfx.sent();
     } else if (r.status === 409) {
       status(ROLE.notSetUp);
     } else if (body.status === 404 || body.status === 410) {
@@ -326,8 +484,9 @@ $('copy').addEventListener('click', async () => {
 
 // ---- Show the passcode form until a passcode is saved. ----
 function showMode() {
-  const locked = !getCode();
+  const locked = !getCode() && !PREVIEW;
   document.body.classList.toggle('locked', locked);
-  if (!locked && ROLE.autoPrompt && !localStorage.getItem(PROMPTED_KEY)) openSheet();
+  if (PREVIEW) status('Preview: tap the button to replay.');
+  if (!locked && !PREVIEW && ROLE.autoPrompt && !localStorage.getItem(PROMPTED_KEY)) openSheet();
 }
 showMode();

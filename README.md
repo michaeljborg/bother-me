@@ -15,21 +15,23 @@
 
 ## Setup
 
+<p align="center">
+  <img src="docs/setup.gif" alt="Setting up the owner's app: passcode, names, picture and notifications" width="400">
+</p>
+
 1. Fork the repo and deploy it on Vercel.
 2. Create a public Blob store and connect it to the project. It holds the picture and each phone's notification settings.
 3. Generate push keys with `npx web-push generate-vapid-keys`.
-4. Add the environment variables below and redeploy.
-5. On each iPhone, open the site in Safari and Add to Home Screen. One person uses `/`, the other uses `/setup.html`.
-6. In each app, tap the bell and turn on notifications.
-7. Upload a picture from the bell menu.
+4. In Vercel, add the push keys and a passcode you make up (`BOTHER_PASSCODE`), then redeploy.
+5. Open `/setup.html` in Safari, tap the bell, and set both names and a picture. Do this before adding it to your Home Screen, because that app is named after the other person.
+6. On each iPhone, open the site in Safari and Add to Home Screen. One person uses `/`, the other uses `/setup.html`.
+7. In each app, tap the bell and turn on notifications.
 
 Tip: send the other person `https://your-app.vercel.app/#code=YOURPASSCODE` so they never have to type the passcode.
 
 | Variable | |
 |---|---|
-| `OWNER_NAME` | Name of the person using `/setup.html` |
-| `PARTNER_NAME` | Name of the person using `/` |
-| `BOTHER_PASSCODE` | Passcode needed to send |
+| `BOTHER_PASSCODE` | A passcode you choose. Both phones need it |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push keys |
 | `BLOB_READ_WRITE_TOKEN` | Added when you connect the Blob store |
 

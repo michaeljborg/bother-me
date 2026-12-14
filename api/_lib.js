@@ -1,15 +1,6 @@
 // Shared by the API functions. Files starting with "_" aren't deployed as endpoints.
 const crypto = require('crypto');
 
-// The two people, set in Vercel. The owner deploys the app and uses /setup.html;
-// the partner uses / (the main page).
-function names() {
-  return {
-    owner: (process.env.OWNER_NAME || '').trim() || 'Person 1',
-    partner: (process.env.PARTNER_NAME || '').trim() || 'Person 2',
-  };
-}
-
 // Constant-time compare (hash first so lengths always match).
 function sameCode(a, b) {
   const h = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -31,38 +22,54 @@ function checkPasscode(req, res, tag) {
   return true;
 }
 
-// ---- Each phone's push subscription, saved by the app itself into the Blob store. ----
-// The store is public (for the picture), so the file name is derived from the VAPID private key:
-// nobody can guess it. A subscription is useless without that key anyway.
+// ---- Small JSON files in the Blob store (public, shared with the picture). ----
+const blobConnected = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+// Kept in memory for 30 s, so mashing the button or opening the app doesn't read Blob every time.
+const cache = {};
+async function readJSON(path) {
+  if (!blobConnected()) return null;
+  const c = cache[path];
+  if (c && Date.now() - c.at < 30000) return c.value;
+  let value = null;
+  try {
+    const { head } = require('@vercel/blob');
+    const b = await head(path);
+    const r = await fetch(`${b.url}?v=${new Date(b.uploadedAt).getTime()}`);
+    if (r.ok) value = await r.json();
+  } catch {} // not saved yet
+  cache[path] = { value, at: Date.now() };
+  return value;
+}
+async function writeJSON(path, value) {
+  const { put } = require('@vercel/blob');
+  await put(path, JSON.stringify(value), {
+    access: 'public', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 60,
+  });
+  cache[path] = { value, at: Date.now() };
+}
+
+// ---- The two names. The owner deploys the app and uses /setup.html; the partner uses /. ----
+// Set from the owner's app (saved in Blob), or with OWNER_NAME / PARTNER_NAME in Vercel.
+const NAMES_PATH = 'settings/names.json';
+async function names() {
+  const saved = (await readJSON(NAMES_PATH)) || {};
+  return {
+    owner: saved.owner || (process.env.OWNER_NAME || '').trim() || 'Person 1',
+    partner: saved.partner || (process.env.PARTNER_NAME || '').trim() || 'Person 2',
+  };
+}
+const saveNames = (n) => writeJSON(NAMES_PATH, n);
+
+// ---- Each phone's push subscription, saved by its app (api/subscribe.js). ----
+// The store is public, so the file name is derived from the VAPID private key: nobody can guess it.
+// A subscription is useless without that key anyway.
 const ROLES = ['owner', 'partner'];
 function subPath(role) {
   const h = crypto.createHash('sha256').update(`${process.env.VAPID_PRIVATE_KEY}:${role}`).digest('hex').slice(0, 32);
   return `subscriptions/${role}-${h}.json`;
 }
-const blobReady = () => !!process.env.BLOB_READ_WRITE_TOKEN && !!process.env.VAPID_PRIVATE_KEY;
+const blobReady = () => blobConnected() && !!process.env.VAPID_PRIVATE_KEY;
+const loadSub = (role) => (blobReady() ? readJSON(subPath(role)) : null);
+const saveSub = (role, sub) => writeJSON(subPath(role), sub);
 
-// Kept in memory for 30 s, so mashing the button doesn't read Blob on every press.
-const cache = {};
-async function loadSub(role) {
-  if (!blobReady()) return null;
-  const c = cache[role];
-  if (c && Date.now() - c.at < 30000) return c.sub;
-  let sub = null;
-  try {
-    const { head } = require('@vercel/blob');
-    const b = await head(subPath(role));
-    const r = await fetch(`${b.url}?v=${new Date(b.uploadedAt).getTime()}`);
-    if (r.ok) sub = await r.json();
-  } catch {} // not saved yet
-  cache[role] = { sub, at: Date.now() };
-  return sub;
-}
-async function saveSub(role, sub) {
-  const { put } = require('@vercel/blob');
-  await put(subPath(role), JSON.stringify(sub), {
-    access: 'public', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 60,
-  });
-  cache[role] = { sub, at: Date.now() };
-}
-
-module.exports = { names, checkPasscode, ROLES, blobReady, loadSub, saveSub };
+module.exports = { names, saveNames, blobConnected, checkPasscode, ROLES, blobReady, loadSub, saveSub };

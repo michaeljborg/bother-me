@@ -12,7 +12,6 @@
 - Works both ways: one link for both people, each phone picks who it is
 - No cooldown
 - Leaderboard of who has bothered who more
-- Something happens at every 1,000 bothers
 
 ## Setup
 

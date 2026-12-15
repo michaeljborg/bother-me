@@ -7,7 +7,15 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet">
+<!-- The background color right away, so the app opens on lavender instead of white. -->
+<meta name="theme-color" content="#E9E3FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1640" media="(prefers-color-scheme: dark)">
+<style>html { background:#E9E3FF; } @media (prefers-color-scheme: dark) { html { background:#1E1640; } }</style>
+<!-- The fonts load without holding up the first paint: until they arrive, a system font stands in. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="/app.css">
 </head>
 <!-- The one page for both phones. Each phone picks which person it is the first time (see app.js).

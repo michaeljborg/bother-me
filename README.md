@@ -20,20 +20,21 @@
   <img src="docs/setup.gif" alt="Setting up: passcode, picking who you are, names, picture and notifications" width="400">
 </p>
 
-1. Fork the repo and deploy it on Vercel.
-2. Create a public Blob store and connect it to the project. It holds the picture, the names, each phone's notification settings and the leaderboard totals.
-3. Generate push keys with `npx web-push generate-vapid-keys`.
-4. In Vercel, add the push keys and a passcode you make up (`BOTHER_PASSCODE`), then redeploy.
-5. Open your site in Safari, enter the passcode and pick who you are. Settings opens: set both names and add a picture.
-6. Add it to your Home Screen. Do this after setting the names, because your app is named after the other person.
-7. Open the app from your Home Screen (enter the passcode again if it asks), tap the gear and turn on notifications.
-8. Send the other person `https://your-app.vercel.app/#code=YOURPASSCODE`. They open it in Safari, pick who they are, add it to their Home Screen and turn on notifications.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fmichaeljborg%2Fbother-me&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22public%22%7D%5D)
+
+1. Click **Deploy**. It copies the repo and creates the storage the app needs.
+2. Open your site in Safari and choose a passcode. Both phones will use it.
+3. Pick who you are. Settings opens: set both names and add a picture.
+4. Add it to your Home Screen. Do this after setting the names, because your app is named after the other person.
+5. Open the app from your Home Screen (enter the passcode again if it asks), tap the gear and turn on notifications.
+6. Send the other person `https://your-app.vercel.app/#code=YOURPASSCODE`, and tell them the passcode too. They open the link in Safari, pick who they are, add it to their Home Screen and turn on notifications.
+
+Nothing needs to be set in Vercel. If you'd rather, these override what the app sets up itself:
 
 | Variable | |
 |---|---|
-| `BOTHER_PASSCODE` | A passcode you choose. Both phones need it |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push keys |
-| `BLOB_READ_WRITE_TOKEN` | Added when you connect the Blob store |
+| `BOTHER_PASSCODE` | The passcode. Set it here to change one that was chosen in the app |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push keys, from `npx web-push generate-vapid-keys`. Made automatically if not set |
 
 Run locally with `npm install` and `vercel dev`.
 
@@ -43,4 +44,4 @@ Run locally with `npm install` and `vercel dev`.
 - Installable web app (PWA) with a service worker
 - Web Push with VAPID keys, via [`web-push`](https://github.com/web-push-libs/web-push)
 - Vercel Functions for the API
-- Vercel Blob for the picture, names, notification settings and leaderboard totals
+- Vercel Blob for the picture, names, passcode, push keys, notification settings and leaderboard totals

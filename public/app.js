@@ -28,14 +28,33 @@ const ROLES = {
 // /setup.html (the owner's page before there was one page) redirects to /?role=owner.
 // A phone that already had a passcode before roles existed is the partner's, so it never has to choose.
 const ROLE_STORE = 'bother-role';
+// ---- Carrying a leaderboard total over to a reinstalled app. ----
+// Opening /#count=1234 sets this phone's total and, for the next hour, adds it to the Home Screen
+// manifest, so an app added now starts at /?role=...&count=1234. The app takes that number on its very
+// first launch only (when it has no total yet); after that the address is ignored.
+const CARRY_KEY = 'bother-count-carry';
+const validCount = (v) => /^\d{1,9}$/.test(v || '') ? v : null;
 (() => {
-  const asked = new URLSearchParams(location.search).get('role');
+  const q = new URLSearchParams(location.search);
+  const asked = q.get('role'), carried = validCount(q.get('count'));
+  const fromLink = location.hash.startsWith('#count=') ? validCount(location.hash.slice(7)) : null;
   try {
     if (asked === 'owner' || asked === 'partner') localStorage.setItem(ROLE_STORE, asked);
     else if (!localStorage.getItem(ROLE_STORE) && localStorage.getItem('bother-passcode')) localStorage.setItem(ROLE_STORE, 'partner');
+    if (carried && localStorage.getItem('bother-count') === null) localStorage.setItem('bother-count', carried);
+    if (fromLink) {
+      localStorage.setItem('bother-count', fromLink);
+      localStorage.setItem(CARRY_KEY, JSON.stringify({ count: fromLink, at: Date.now() }));
+    }
   } catch {}
-  if (asked) history.replaceState(null, '', location.pathname + location.hash);
+  if (asked || carried || fromLink) history.replaceState(null, '', location.pathname + (fromLink ? '' : location.hash));
 })();
+const carryCount = () => {
+  try {
+    const c = JSON.parse(localStorage.getItem(CARRY_KEY));
+    return c && Date.now() - c.at < 3600000 ? c.count : null;
+  } catch { return null; }
+};
 const CHOSEN = (() => { try { return localStorage.getItem(ROLE_STORE); } catch { return null; } })();
 const ROLE_KEY = CHOSEN === 'owner' ? 'owner' : 'partner';
 const ROLE = ROLES[ROLE_KEY];
@@ -71,7 +90,8 @@ function applyNames() {
     const appName = NAMES ? ROLE.other(NAMES) : 'Bother Me';
     document.title = appName;
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appName);
-    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${ROLE_KEY}.json`);
+    const carry = carryCount();
+    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${ROLE_KEY}.json${carry ? '?count=' + carry : ''}`);
   }
   // The "which one are you?" buttons.
   if ($('pickOwner') && NAMES) { $('pickOwner').textContent = NAMES.owner; $('pickPartner').textContent = NAMES.partner; }

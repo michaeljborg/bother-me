@@ -1,6 +1,6 @@
 <h1 align="center">Bother Me 🔴</h1>
 
-<p align="center"><i>One big red button. Press it to get their attention. No message, just pure, concentrated bother.</i></p>
+<p align="center"><i>One big red button. Press it to get their attention.</i></p>
 
 <p align="center">
   <img src="docs/demo.gif" alt="Demo: pressing the button on one phone, and the notifications stacking up on the other" width="560">

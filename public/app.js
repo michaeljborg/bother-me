@@ -23,13 +23,16 @@ const ROLES = {
 };
 // ---- Which person this phone belongs to. ----
 // A Home Screen app opens /?role=..., from its manifest, so the choice carries into the installed app.
-// A phone that already had a passcode before roles existed is the partner's, so it never has to choose.
+// A phone that was already in use before roles existed (it has a passcode and has sent bothers) is the
+// partner's, so it never has to choose.
 const ROLE_STORE = 'bother-role';
 (() => {
   const asked = new URLSearchParams(location.search).get('role');
   try {
     if (asked === 'owner' || asked === 'partner') localStorage.setItem(ROLE_STORE, asked);
-    else if (!localStorage.getItem(ROLE_STORE) && localStorage.getItem('bother-passcode')) localStorage.setItem(ROLE_STORE, 'partner');
+    else if (!localStorage.getItem(ROLE_STORE) && localStorage.getItem('bother-passcode') && localStorage.getItem('bother-count') !== null) {
+      localStorage.setItem(ROLE_STORE, 'partner');
+    }
   } catch {}
   if (asked) history.replaceState(null, '', location.pathname + location.hash);
 })();
@@ -708,7 +711,6 @@ $('enable').addEventListener('click', async () => {
     renderNotif();
   }
 });
-
 
 // ---- Names: set from either phone ("You" is this phone's person), saved on the server for both. ----
 function typedNames() {

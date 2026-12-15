@@ -21,7 +21,7 @@
 </p>
 
 1. Fork the repo and deploy it on Vercel.
-2. Create a public Blob store and connect it to the project. It holds the picture and each phone's notification settings.
+2. Create a public Blob store and connect it to the project. It holds the picture, the names, each phone's notification settings and the leaderboard totals.
 3. Generate push keys with `npx web-push generate-vapid-keys`.
 4. In Vercel, add the push keys and a passcode you make up (`BOTHER_PASSCODE`), then redeploy.
 5. Open your site in Safari, enter the passcode and pick who you are. Settings opens: set both names and add a picture.
@@ -43,4 +43,4 @@ Run locally with `npm install` and `vercel dev`.
 - Installable web app (PWA) with a service worker
 - Web Push with VAPID keys, via [`web-push`](https://github.com/web-push-libs/web-push)
 - Vercel Functions for the API
-- Vercel Blob for the picture, names and notification settings
+- Vercel Blob for the picture, names, notification settings and leaderboard totals

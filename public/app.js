@@ -28,33 +28,14 @@ const ROLES = {
 // /setup.html (the owner's page before there was one page) redirects to /?role=owner.
 // A phone that already had a passcode before roles existed is the partner's, so it never has to choose.
 const ROLE_STORE = 'bother-role';
-// ---- Carrying a leaderboard total over to a reinstalled app. ----
-// Opening /#count=1234 sets this phone's total and, for the next hour, adds it to the Home Screen
-// manifest, so an app added now starts at /?role=...&count=1234. The app takes that number on its very
-// first launch only (when it has no total yet); after that the address is ignored.
-const CARRY_KEY = 'bother-count-carry';
-const validCount = (v) => /^\d{1,9}$/.test(v || '') ? v : null;
 (() => {
-  const q = new URLSearchParams(location.search);
-  const asked = q.get('role'), carried = validCount(q.get('count'));
-  const fromLink = location.hash.startsWith('#count=') ? validCount(location.hash.slice(7)) : null;
+  const asked = new URLSearchParams(location.search).get('role');
   try {
     if (asked === 'owner' || asked === 'partner') localStorage.setItem(ROLE_STORE, asked);
     else if (!localStorage.getItem(ROLE_STORE) && localStorage.getItem('bother-passcode')) localStorage.setItem(ROLE_STORE, 'partner');
-    if (carried && localStorage.getItem('bother-count') === null) localStorage.setItem('bother-count', carried);
-    if (fromLink) {
-      localStorage.setItem('bother-count', fromLink);
-      localStorage.setItem(CARRY_KEY, JSON.stringify({ count: fromLink, at: Date.now() }));
-    }
   } catch {}
-  if (asked || carried || fromLink) history.replaceState(null, '', location.pathname + (fromLink ? '' : location.hash));
+  if (asked) history.replaceState(null, '', location.pathname + location.hash);
 })();
-const carryCount = () => {
-  try {
-    const c = JSON.parse(localStorage.getItem(CARRY_KEY));
-    return c && Date.now() - c.at < 3600000 ? c.count : null;
-  } catch { return null; }
-};
 const CHOSEN = (() => { try { return localStorage.getItem(ROLE_STORE); } catch { return null; } })();
 const ROLE_KEY = CHOSEN === 'owner' ? 'owner' : 'partner';
 const ROLE = ROLES[ROLE_KEY];
@@ -90,8 +71,7 @@ function applyNames() {
     const appName = NAMES ? ROLE.other(NAMES) : 'Bother Me';
     document.title = appName;
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appName);
-    const carry = carryCount();
-    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${ROLE_KEY}.json${carry ? '?count=' + carry : ''}`);
+    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${ROLE_KEY}.json`);
   }
   // The "which one are you?" buttons.
   if ($('pickOwner') && NAMES) { $('pickOwner').textContent = NAMES.owner; $('pickPartner').textContent = NAMES.partner; }
@@ -369,9 +349,10 @@ function pressUp() {
 big.addEventListener('pointerdown', pressDown);
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) big.addEventListener(ev, pressUp);
 
-// ---- Leaderboard counts, kept on the phones with no database. ----
+// ---- Leaderboard counts. ----
 // This phone's own total lives in localStorage. Every bother carries the new total to the other phone,
-// whose service worker saves it in IndexedDB as "partner" (see sw.js).
+// whose service worker saves it in IndexedDB as "partner" (see sw.js). Both totals are also backed up
+// in Blob (api/count.js), so a reinstalled app gets its total back.
 const COUNT_KEY = 'bother-count';
 const getMine = () => parseInt(localStorage.getItem(COUNT_KEY), 10) || 0;
 const setMine = (n) => localStorage.setItem(COUNT_KEY, String(Math.max(0, n)));
@@ -394,6 +375,48 @@ async function partnerCount() {
     });
     return v ? v.count : 0;
   } catch { return 0; }
+}
+
+async function setPartnerCount(count) {
+  const db = await idb();
+  await new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite');
+    t.objectStore('kv').put({ count, at: Date.now() }, 'partner');
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+  });
+}
+
+// Back up this phone's total a few seconds after the last press, so mashing makes one save, not dozens.
+let backupTimer = null;
+function backupSoon() { clearTimeout(backupTimer); backupTimer = setTimeout(backupCount, 4000); }
+function backupCount(keepalive = false) {
+  clearTimeout(backupTimer); backupTimer = null;
+  if (!getCode() || !CHOSEN || PREVIEW) return;
+  fetch('/api/count', {
+    method: 'POST', keepalive,
+    headers: { 'x-passcode': getCode(), 'content-type': 'application/json' },
+    body: JSON.stringify({ role: ROLE_KEY, count: getMine() }),
+  }).catch(() => {});
+}
+// Closing the app before the timer fires: save now.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && backupTimer) backupCount(true);
+  if (document.visibilityState === 'visible') syncCounts();
+});
+// Compare with the backup: take whichever total is higher, and back ours up if the server is behind.
+async function syncCounts() {
+  if (!getCode() || !CHOSEN || PREVIEW) return;
+  try {
+    const r = await fetch('/api/count', { headers: { 'x-passcode': getCode() }, cache: 'no-store' });
+    if (!r.ok) return;
+    const saved = await r.json();
+    const mine = saved[ROLE_KEY] || 0, theirs = saved[ROLE_KEY === 'owner' ? 'partner' : 'owner'] || 0;
+    if (mine > getMine()) setMine(mine);
+    else if (getMine() > mine) backupCount();
+    if (theirs > await partnerCount()) await setPartnerCount(theirs);
+    if ($('board').classList.contains('open')) renderBoard();
+  } catch {}
 }
 
 // ---- The big button: sends a bother to the other phone. ----
@@ -430,6 +453,7 @@ big.addEventListener('click', async (e) => {
     }
   } catch { status('No connection. Try again.'); }
   if (!counted) setMine(getMine() - 1);
+  else backupSoon();
 });
 
 // ---- Corner buttons and their sheets. ----
@@ -783,6 +807,7 @@ function showMode() {
   if (PREVIEW) status('Preview: tap the button to replay.');
   if (locked || choosing || PREVIEW) return;
   syncSub();
+  syncCounts();
   // The first time, settings open by themselves, to turn on notifications (and set names and a picture).
   if (!localStorage.getItem(PROMPTED_KEY)) openSheet();
 }

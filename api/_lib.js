@@ -72,4 +72,12 @@ const blobReady = () => blobConnected() && !!process.env.VAPID_PRIVATE_KEY;
 const loadSub = (role) => (blobReady() ? readJSON(subPath(role)) : null);
 const saveSub = (role, sub) => writeJSON(subPath(role), sub);
 
-module.exports = { names, saveNames, blobConnected, checkPasscode, ROLES, blobReady, loadSub, saveSub };
+// ---- Each phone's leaderboard total, backed up so a reinstall gets it back (api/count.js). ----
+const countPath = (role) => `counts/${role}.json`;
+async function loadCount(role) {
+  const v = await readJSON(countPath(role));
+  return v && Number.isInteger(v.count) ? v.count : 0;
+}
+const saveCount = (role, count) => writeJSON(countPath(role), { count });
+
+module.exports = { names, saveNames, blobConnected, checkPasscode, ROLES, blobReady, loadSub, saveSub, loadCount, saveCount };

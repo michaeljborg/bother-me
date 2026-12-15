@@ -80,22 +80,36 @@ function applyNames() {
 }
 applyNames();
 fetch('/api/config').then((r) => r.ok ? r.json() : null).then((n) => {
+  if (n && 'picture' in n) showArt(n.picture);
   if (!n || !n.owner || !n.partner) return;
-  NAMES = n;
+  NAMES = { owner: n.owner, partner: n.partner };
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(n)); } catch {}
   applyNames();
 }).catch(() => {});
 const names = () => NAMES || { owner: 'them', partner: 'them' };
 
-// ---- Picture under the button, from /api/picture (uploaded from the settings sheet). ----
+// ---- Picture under the button (uploaded from the settings sheet). ----
+// Loaded straight from its address in Blob, remembered from /api/config, so opening the app doesn't wait
+// on a server function. Only the very first open asks /api/picture, which redirects there.
 // Whether there was one last time is remembered, so the layout doesn't jump while it loads.
 const ART_KEY = 'bother-has-art';
 const art = $('art');
 document.body.classList.toggle('no-art', localStorage.getItem(ART_KEY) === '0');
 art.addEventListener('load', () => { document.body.classList.remove('no-art'); localStorage.setItem(ART_KEY, '1'); });
 art.addEventListener('error', () => { document.body.classList.add('no-art'); localStorage.setItem(ART_KEY, '0'); });
-const loadArt = (fresh) => { art.src = '/api/picture' + (fresh ? '?t=' + Date.now() : ''); };
-loadArt(false);
+const ART_URL_KEY = 'bother-art-url';
+// url: the picture's address, or null when there isn't one.
+function showArt(url) {
+  try { if (url) localStorage.setItem(ART_URL_KEY, url); else localStorage.removeItem(ART_URL_KEY); } catch {}
+  if (url) { if (art.getAttribute('src') !== url) art.src = url; return; }
+  art.removeAttribute('src');
+  document.body.classList.add('no-art');
+  localStorage.setItem(ART_KEY, '0');
+  if ($('picThumb')) renderThumb();
+}
+// With no picture last time, don't ask at all: /api/config says if one has been added since.
+if (localStorage.getItem(ART_URL_KEY)) art.src = localStorage.getItem(ART_URL_KEY);
+else if (localStorage.getItem(ART_KEY) !== '0') art.src = '/api/picture';
 
 // No zooming: iOS ignores user-scalable=no in some cases, so also block its pinch and double-tap gestures.
 for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) {
@@ -784,6 +798,7 @@ async function sendPicture(method, body, type) {
   if (r.status === 413) throw new Error('That picture is too big.');
   if (r.status === 415) throw new Error('That isn’t a picture this app can use.');
   if (!r.ok) throw new Error('That didn’t go through. Try again.');
+  return r.status === 204 ? {} : r.json().catch(() => ({}));
 }
 $('picPick').addEventListener('click', () => { setNote('picStatus', ''); $('picFile').click(); });
 $('picFile').addEventListener('change', async () => {
@@ -793,8 +808,8 @@ $('picFile').addEventListener('change', async () => {
   try {
     await busy($('picPick'), 'Uploading…', async () => {
       const img = await shrink(file);
-      await sendPicture('POST', img, img.type);
-      loadArt(true);
+      const { url } = await sendPicture('POST', img, img.type);
+      showArt(url || null);
     }, '✓ Updated');
   } catch (e) { setNote('picStatus', e.message || 'That didn’t work.', true); }
 });
@@ -802,7 +817,7 @@ $('picDel').addEventListener('click', async () => {
   if (!confirm('Remove the picture from both phones?')) return;
   setNote('picStatus', '');
   try {
-    await busy($('picDel'), 'Removing…', async () => { await sendPicture('DELETE'); loadArt(true); }, '✓ Removed');
+    await busy($('picDel'), 'Removing…', async () => { await sendPicture('DELETE'); showArt(null); }, '✓ Removed');
   } catch (e) { setNote('picStatus', e.message, true); }
   renderThumb();
 });

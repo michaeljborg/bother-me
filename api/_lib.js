@@ -120,6 +120,18 @@ async function names() {
 }
 const saveNames = (n) => writeJSON(NAMES_PATH, n);
 
+// ---- The picture under the button: one file called "portrait". ----
+// Its direct address, with the upload time added so a new picture is never served from an old cache.
+// The phones load it from there, so opening the app doesn't wait on a function.
+const PICTURE_PATH = 'portrait';
+async function pictureUrl() {
+  if (!blobConnected()) return null;
+  try {
+    const b = await require('@vercel/blob').head(PICTURE_PATH);
+    return `${b.url}?v=${new Date(b.uploadedAt).getTime()}`;
+  } catch { return null; } // none uploaded
+}
+
 // ---- Each phone's push subscription, saved by its app (api/subscribe.js). ----
 // The store is public, so the file name is derived from the private push key: nobody can guess it.
 // A subscription is useless without that key anyway.
@@ -141,6 +153,6 @@ async function loadCount(role) {
 const saveCount = (role, count) => writeJSON(countPath(role), { count });
 
 module.exports = {
-  names, saveNames, blobConnected, checkPasscode, passcodeSet, savePasscode, passcodeMatches, vapidKeys,
+  names, saveNames, blobConnected, PICTURE_PATH, pictureUrl, checkPasscode, passcodeSet, savePasscode, passcodeMatches, vapidKeys,
   ROLES, loadSub, saveSub, loadCount, saveCount,
 };

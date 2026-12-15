@@ -1,11 +1,12 @@
 // The picture under the button, kept in Vercel Blob as one file called "portrait".
-//   GET    redirects to the picture, or 404 if none has been uploaded.
+//   GET    redirects to the picture, or 404 if none has been uploaded. The app mostly loads the picture
+//          straight from the address /api/config gives it; this is for its very first open.
 //   POST   uploads a new one (needs the passcode). Body: the image bytes; x-content-type: its type.
+//          Answers with the new picture's direct address.
 //   DELETE removes it (needs the passcode).
-const { put, head, del } = require('@vercel/blob');
-const { checkPasscode, blobConnected } = require('./_lib');
+const { put, del } = require('@vercel/blob');
+const { checkPasscode, blobConnected, PICTURE_PATH: PATH, pictureUrl } = require('./_lib');
 
-const PATH = 'portrait';
 const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
 const MAX = 4 * 1024 * 1024; // Vercel Functions take request bodies up to 4.5 MB
 
@@ -28,14 +29,10 @@ module.exports = async (req, res) => {
     // Cached at Vercel's edge for a minute, so opening the app doesn't hit Blob every time.
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
     if (!configured) return res.status(404).end();
-    try {
-      const b = await head(PATH);
-      // The upload time in the URL means a new picture is never served from an old cache.
-      res.setHeader('Location', `${b.url}?v=${new Date(b.uploadedAt).getTime()}`);
-      return res.status(302).end();
-    } catch {
-      return res.status(404).end();
-    }
+    const url = await pictureUrl();
+    if (!url) return res.status(404).end();
+    res.setHeader('Location', url);
+    return res.status(302).end();
   }
 
   if (req.method !== 'POST' && req.method !== 'DELETE') return res.status(405).end();
@@ -59,5 +56,5 @@ module.exports = async (req, res) => {
 
   await put(PATH, buf, { access: 'public', contentType: type, addRandomSuffix: false, allowOverwrite: true });
   console.log(`[picture] uploaded type=${type} bytes=${buf.length}`);
-  res.status(200).json({ ok: true });
+  res.status(200).json({ ok: true, url: await pictureUrl() });
 };

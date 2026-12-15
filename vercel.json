@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/manifest-setup.json", "destination": "/api/manifest" }
+    { "source": "/manifest-owner.json", "destination": "/api/manifest?role=owner" },
+    { "source": "/manifest-partner.json", "destination": "/api/manifest?role=partner" }
   ]
 }

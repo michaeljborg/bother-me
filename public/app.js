@@ -1,6 +1,6 @@
-// Shared by both phones' pages. <body data-role="partner"> is the partner's page (index.html),
-// <body data-role="owner"> is the owner's (setup.html). Each one sends to the other phone.
-// The two names come from Vercel (OWNER_NAME, PARTNER_NAME) through /api/config.
+// One page for both phones. Each phone remembers which person it belongs to ("owner" or "partner"),
+// picked the first time it's opened, and sends to the other phone.
+// The two names come from /api/config (set in Settings, or OWNER_NAME / PARTNER_NAME in Vercel).
 const ROLES = {
   partner: {
     to: 'owner',
@@ -11,7 +11,6 @@ const ROLES = {
     sheetDone: (n) => `Couldn’t save it automatically. Send this code to ${n.owner} instead.`,
     notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
     expired: (n) => `${n.owner}’s notifications stopped working. Tell them to set them up again.`,
-    autoPrompt: true, // the partner's first open shows the sheet once
   },
   owner: {
     to: 'partner',
@@ -22,12 +21,31 @@ const ROLES = {
     sheetDone: () => 'Couldn’t save it automatically. Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
     notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open their app and send you their code.`,
     expired: (n) => `${n.partner}’s notifications stopped working. Ask them to send you a new code.`,
-    autoPrompt: false,
   },
 };
-// Pages from before the rename used "her" and "him".
-const ROLE_KEY = ({ her: 'partner', him: 'owner' })[document.body.dataset.role] || document.body.dataset.role;
-const ROLE = ROLES[ROLE_KEY] || ROLES.partner;
+// ---- Which person this phone belongs to. ----
+// A Home Screen app opens /?role=..., from its manifest, so the choice carries into the installed app.
+// /setup.html (the owner's page before there was one page) redirects to /?role=owner.
+// A phone that already had a passcode before roles existed is the partner's, so it never has to choose.
+const ROLE_STORE = 'bother-role';
+(() => {
+  const asked = new URLSearchParams(location.search).get('role');
+  try {
+    if (asked === 'owner' || asked === 'partner') localStorage.setItem(ROLE_STORE, asked);
+    else if (!localStorage.getItem(ROLE_STORE) && localStorage.getItem('bother-passcode')) localStorage.setItem(ROLE_STORE, 'partner');
+  } catch {}
+  if (asked) history.replaceState(null, '', location.pathname + location.hash);
+})();
+const CHOSEN = (() => { try { return localStorage.getItem(ROLE_STORE); } catch { return null; } })();
+const ROLE_KEY = CHOSEN === 'owner' ? 'owner' : 'partner';
+const ROLE = ROLES[ROLE_KEY];
+function chooseRole(role) {
+  try {
+    localStorage.setItem(ROLE_STORE, role);
+    localStorage.removeItem('bother-sub-saved'); // this phone's notifications now belong to the other slot
+  } catch {}
+  location.reload();
+}
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
@@ -47,11 +65,17 @@ function applyNames() {
     big.style.fontSize = other.length > 8 ? `max(1.3rem, ${(2.6 * 8 / other.length).toFixed(2)}rem)` : '';
   }
   big.setAttribute('aria-label', other ? `Bother ${other}` : 'Bother');
-  // The owner's app is named after the partner (used when it's added to the Home Screen).
-  if (NAMES && document.body.dataset.role === 'owner') {
-    document.title = NAMES.partner;
-    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', NAMES.partner);
+  // Each phone's Home Screen app is named after the other person, so notifications read "from <them>".
+  // iOS reads this when the app is added, so it has to be right before then.
+  if (CHOSEN) {
+    const appName = NAMES ? ROLE.other(NAMES) : 'Bother Me';
+    document.title = appName;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appName);
+    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${ROLE_KEY}.json`);
   }
+  // The "which one are you?" buttons.
+  if ($('pickOwner') && NAMES) { $('pickOwner').textContent = NAMES.owner; $('pickPartner').textContent = NAMES.partner; }
+  if ($('whoami') && NAMES) $('whoami').textContent = `${ROLE.me(NAMES)}’s phone ·`;
   if ($('sheetTitle')) $('sheetTitle').textContent = ROLE.sheetTitle(NAMES);
 }
 applyNames();
@@ -422,7 +446,10 @@ document.body.insertAdjacentHTML('beforeend', `
       <p class="note" id="sheetStatus" role="status"></p>
     </div>
     <form class="card" id="namesForm">
-      <h2>Names</h2>
+      <div class="card-head">
+        <h2>Names</h2>
+        <p class="whoami"><span id="whoami"></span> <button type="button" class="link" id="switchRole">Switch</button></p>
+      </div>
       <div class="field-row">
         <label class="field"><span>You</span><input id="meName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
         <label class="field"><span>Them</span><input id="otherName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
@@ -668,6 +695,12 @@ $('namesForm').addEventListener('submit', async (e) => {
   } catch (err) { setNote('namesStatus', err.message, true); }
 });
 
+$('switchRole').addEventListener('click', () => {
+  const other = ROLE_KEY === 'owner' ? 'partner' : 'owner';
+  const who = NAMES ? NAMES[other] : 'the other person';
+  if (confirm(`Make this ${who}’s phone? Its button will bother the other person instead.`)) chooseRole(other);
+});
+
 // ---- Picture: a preview of the current one, and upload / remove. ----
 function renderThumb() {
   const has = !document.body.classList.contains('no-art') && !!art.getAttribute('src');
@@ -724,9 +757,15 @@ $('picDel').addEventListener('click', async () => {
 // ---- Show the passcode form until a passcode is saved. ----
 function showMode() {
   const locked = !getCode() && !PREVIEW;
+  const choosing = !locked && !CHOSEN && !PREVIEW;
   document.body.classList.toggle('locked', locked);
+  document.body.classList.toggle('choosing', choosing);
   if (PREVIEW) status('Preview: tap the button to replay.');
-  if (!locked && !PREVIEW) syncSub();
-  if (!locked && !PREVIEW && ROLE.autoPrompt && !localStorage.getItem(PROMPTED_KEY)) openSheet();
+  if (locked || choosing || PREVIEW) return;
+  syncSub();
+  // The first time, settings open by themselves, to turn on notifications (and set names and a picture).
+  if (!localStorage.getItem(PROMPTED_KEY)) openSheet();
 }
+$('pickOwner').addEventListener('click', () => chooseRole('owner'));
+$('pickPartner').addEventListener('click', () => chooseRole('partner'));
 showMode();

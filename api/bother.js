@@ -13,8 +13,8 @@ const MESSAGES = [
 // Each phone's subscription is saved by its app into Blob (api/subscribe.js). If there isn't one, it's read
 // from an environment variable (the second name too, from before the rename). url is the page a tap opens.
 const TARGETS = {
-  owner:   { env: ['OWNER_SUBSCRIPTION', 'MY_SUBSCRIPTION'], url: '/setup.html' }, // the owner's app
-  partner: { env: ['PARTNER_SUBSCRIPTION', 'HER_SUBSCRIPTION'], url: '/' },        // the partner's page
+  owner:   { env: ['OWNER_SUBSCRIPTION', 'MY_SUBSCRIPTION'], url: '/' },
+  partner: { env: ['PARTNER_SUBSCRIPTION', 'HER_SUBSCRIPTION'], url: '/' },
 };
 
 module.exports = async (req, res) => {

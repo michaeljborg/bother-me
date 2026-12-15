@@ -48,7 +48,7 @@ async function writeJSON(path, value) {
   cache[path] = { value, at: Date.now() };
 }
 
-// ---- The two names. The owner deploys the app and uses /setup.html; the partner uses /. ----
+// ---- The two names. Each phone picks which of the two it belongs to (see public/app.js). ----
 // Set from the owner's app (saved in Blob), or with OWNER_NAME / PARTNER_NAME in Vercel.
 const NAMES_PATH = 'settings/names.json';
 async function names() {

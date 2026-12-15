@@ -2,32 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Bother Me</title>
-<link rel="manifest" href="/manifest-setup.json">
-<link rel="apple-touch-icon" href="/icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bother Me">
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css">
+<!-- Before there was one page for both phones, the owner's app lived here. Home Screen apps installed
+     from this address still open it, so it marks the phone as the owner's and moves on to the app. -->
+<script>
+  try { localStorage.setItem('notify-prompted', '1'); } catch {}
+  location.replace('/?role=owner' + location.hash);
+</script>
 </head>
-<!-- The owner's phone, installed as its own Home Screen app named after the partner: this button bothers
-     the partner. Notification setup and the picture are behind the gear. Shared logic is in app.js / app.css. -->
-<body data-role="owner">
- <div id="top">
-  <main id="bother">
-    <button id="big" aria-label="Bother">Bother</button>
-  </main>
-
-  <form id="unlock">
-    <h1>Enter passcode</h1>
-    <p><input id="code" type="password" autocomplete="current-password" aria-label="Passcode" required></p>
-    <button class="plain" type="submit">Unlock</button>
-  </form>
-  <p id="status" role="status"></p>
- </div>
-  <img id="art" alt="" draggable="false">
-
-<script src="/app.js"></script>
-</body>
+<body></body>
 </html>

@@ -10,13 +10,22 @@
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 </head>
-<!-- The partner's phone: this button bothers the owner. Names and the picture come from /api/config and
-     /api/picture. Logic and styles are shared with setup.html in app.js / app.css. -->
-<body data-role="partner">
+<!-- The one page for both phones. Each phone picks which person it is the first time (see app.js).
+     Names and the picture come from /api/config and /api/picture. -->
+<body>
  <div id="top">
   <main id="bother">
     <button id="big" aria-label="Bother">Bother</button>
   </main>
+
+  <section id="choose">
+    <h1>Which one are you?</h1>
+    <div class="choices">
+      <button class="btn primary" id="pickOwner">Person 1</button>
+      <button class="btn primary" id="pickPartner">Person 2</button>
+    </div>
+    <p>Your button will bother the other one.</p>
+  </section>
 
   <form id="unlock">
     <h1>Enter passcode</h1>

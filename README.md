@@ -1,5 +1,6 @@
-# Bother Me 🔴
-> One big red button. Press it, and the other person's phone buzzes. No message, no cooldown, just pure, concentrated bother.
+<h1 align="center">Bother Me 🔴</h1>
+
+<p align="center"><i>One big red button. Press it, and the other person's phone buzzes. No message, no cooldown, just pure, concentrated bother.</i></p>
 
 <p align="center">
   <img src="docs/demo.gif" alt="Demo: pressing the button on one phone, and the notifications stacking up on the other" width="560">
@@ -23,9 +24,9 @@
 2. Create a public Blob store and connect it to the project. It holds the picture and each phone's notification settings.
 3. Generate push keys with `npx web-push generate-vapid-keys`.
 4. In Vercel, add the push keys and a passcode you make up (`BOTHER_PASSCODE`), then redeploy.
-5. Open `/setup.html` in Safari, tap the bell, and set both names and a picture. Do this before adding it to your Home Screen, because that app is named after the other person.
+5. Open `/setup.html` in Safari, tap the gear, and set both names and a picture. Do this before adding it to your Home Screen, because that app is named after the other person.
 6. On each iPhone, open the site in Safari and Add to Home Screen. One person uses `/`, the other uses `/setup.html`.
-7. In each app, tap the bell and turn on notifications.
+7. In each app, tap the gear and turn on notifications.
 
 Tip: send the other person `https://your-app.vercel.app/#code=YOURPASSCODE` so they never have to type the passcode.
 
@@ -37,4 +38,10 @@ Tip: send the other person `https://your-app.vercel.app/#code=YOURPASSCODE` so t
 
 Run locally with `npm install` and `vercel dev`.
 
-Built with plain HTML/CSS/JS, Web Push and Vercel.
+## Stack
+
+- Plain HTML, CSS and JavaScript, no framework or build step
+- Installable web app (PWA) with a service worker
+- Web Push with VAPID keys, via [`web-push`](https://github.com/web-push-libs/web-push)
+- Vercel Functions for the API
+- Vercel Blob for the picture, names and notification settings

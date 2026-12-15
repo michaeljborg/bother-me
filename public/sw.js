@@ -1,6 +1,59 @@
-// Take over right away when a new version is deployed, instead of waiting for the app to fully close.
-self.addEventListener('install', () => self.skipWaiting());
+// ---- The app's files, kept on the phone so it opens without waiting on the network. ----
+// The page, styles, code and icon are served from this copy. Each time the app opens, a fresh copy of all
+// of them is downloaded in the background and replaces the old one only if every file arrived, so the
+// files on the phone always come from the same version. A new deploy shows up on the next open.
+// /api/... and the Home Screen manifests are never cached: they always come from the server.
+const SHELL_CACHE = 'shell';
+const SHELL = ['/', '/app.js', '/app.css', '/icon.png'];
+const FONT_CACHE = 'fonts';
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+
+async function refreshShell() {
+  try {
+    const fresh = await Promise.all(SHELL.map(async (url) => {
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (!r.ok || r.redirected) throw new Error(url); // Safari won't open a page served from a redirect
+      return [url, r];
+    }));
+    const cache = await caches.open(SHELL_CACHE);
+    await Promise.all(fresh.map(([url, r]) => cache.put(url, r)));
+  } catch {} // offline or a failed download: keep the copy we have
+}
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(refreshShell());
+  self.skipWaiting(); // take over right away instead of waiting for the app to fully close
+});
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // Fonts: once downloaded, keep them.
+  if (FONT_HOSTS.includes(url.hostname)) {
+    e.respondWith(caches.open(FONT_CACHE).then(async (cache) => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const r = await fetch(req);
+      if (r.ok) cache.put(req, r.clone());
+      return r;
+    }));
+    return;
+  }
+  if (url.origin !== location.origin) return;
+
+  // Opening the app (any /?role=... or /#code=... address is the same page), or one of its files.
+  const key = req.mode === 'navigate' && url.pathname === '/' ? '/' : SHELL.includes(url.pathname) && !url.search ? url.pathname : null;
+  if (!key) return;
+  e.respondWith((async () => {
+    const hit = await caches.match(key, { cacheName: SHELL_CACHE });
+    return hit || fetch(req);
+  })());
+  // Each open fetches the next version in the background.
+  if (key === '/') e.waitUntil(refreshShell());
+});
 
 // Tell the server something happened on this phone. Never let a failed ping stop the notification.
 function ping(event, d) {

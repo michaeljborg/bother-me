@@ -9,7 +9,7 @@
 ## Features
 
 - Each press sends a push notification to the other phone
-- Works both ways, one app per phone
+- Works both ways: one link for both people, each phone picks who it is
 - No cooldown
 - Leaderboard of who has bothered who more
 - Something happens at every 1,000 bothers
@@ -17,18 +17,17 @@
 ## Setup
 
 <p align="center">
-  <img src="docs/setup.gif" alt="Setting up the owner's app: passcode, names, picture and notifications" width="400">
+  <img src="docs/setup.gif" alt="Setting up: passcode, picking who you are, names, picture and notifications" width="400">
 </p>
 
 1. Fork the repo and deploy it on Vercel.
 2. Create a public Blob store and connect it to the project. It holds the picture and each phone's notification settings.
 3. Generate push keys with `npx web-push generate-vapid-keys`.
 4. In Vercel, add the push keys and a passcode you make up (`BOTHER_PASSCODE`), then redeploy.
-5. Open `/setup.html` in Safari, tap the gear, and set both names and a picture. Do this before adding it to your Home Screen, because that app is named after the other person.
-6. On each iPhone, open the site in Safari and Add to Home Screen. One person uses `/`, the other uses `/setup.html`.
-7. In each app, tap the gear and turn on notifications.
-
-Tip: send the other person `https://your-app.vercel.app/#code=YOURPASSCODE` so they never have to type the passcode.
+5. Open your site in Safari, enter the passcode and pick who you are. Settings opens: set both names and add a picture.
+6. Add it to your Home Screen. Do this after setting the names, because your app is named after the other person.
+7. Open the app from your Home Screen (enter the passcode again if it asks), tap the gear and turn on notifications.
+8. Send the other person `https://your-app.vercel.app/#code=YOURPASSCODE`. They open it in Safari, pick who they are, add it to their Home Screen and turn on notifications.
 
 | Variable | |
 |---|---|

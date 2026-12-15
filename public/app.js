@@ -6,7 +6,7 @@ const ROLES = {
     to: 'owner',
     me: (n) => n.partner,
     other: (n) => n.owner,
-    sheetTitle: () => 'Get bothered back',
+    sheetTitle: () => 'Settings',
     sheetIntro: (n) => `Turn them on so ${n.owner} can bother you too.`,
     sheetDone: (n) => `Couldn’t save it automatically. Send this code to ${n.owner} instead.`,
     notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
@@ -63,7 +63,7 @@ fetch('/api/config').then((r) => r.ok ? r.json() : null).then((n) => {
 }).catch(() => {});
 const names = () => NAMES || { owner: 'them', partner: 'them' };
 
-// ---- Picture under the button, from /api/picture (uploaded from the bell sheet). ----
+// ---- Picture under the button, from /api/picture (uploaded from the settings sheet). ----
 // Whether there was one last time is remembered, so the layout doesn't jump while it loads.
 const ART_KEY = 'bother-has-art';
 const art = $('art');
@@ -401,15 +401,14 @@ document.body.insertAdjacentHTML('beforeend', `
     <h1 id="boardTitle">Leaderboard</h1>
     <div id="ranks"></div>
   </section>
-  <button id="opts" class="corner" aria-label="Notifications">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+  <button id="opts" class="corner" aria-label="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>
     </svg>
   </button>
   <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <header class="sheet-head">
       <h1 id="sheetTitle"></h1>
-      <button class="done-btn" id="closeSheet">Done</button>
     </header>
     <div class="card">
       <h2>Notifications</h2>
@@ -422,10 +421,12 @@ document.body.insertAdjacentHTML('beforeend', `
       </div>
       <p class="note" id="sheetStatus" role="status"></p>
     </div>
-    <form class="card" id="namesForm" hidden>
+    <form class="card" id="namesForm">
       <h2>Names</h2>
-      <label class="field"><span>You</span><input id="ownerName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
-      <label class="field"><span>Them</span><input id="partnerName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
+      <div class="field-row">
+        <label class="field"><span>You</span><input id="meName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
+        <label class="field"><span>Them</span><input id="otherName" maxlength="30" autocomplete="off" autocapitalize="words" required></label>
+      </div>
       <button class="btn primary" type="submit" id="namesSave" disabled>Save names</button>
       <p class="note" id="namesStatus" role="status"></p>
     </form>
@@ -570,7 +571,7 @@ async function openSheet() {
   fillNames();
   renderThumb();
   renderNotif();
-  $('sheet').classList.add('open');
+  setSheetOpen(true);
   $('sheet').scrollTop = 0;
   // Already turned on? Make sure it's saved, and say so.
   try {
@@ -579,10 +580,15 @@ async function openSheet() {
   } catch {}
 }
 
-$('opts').addEventListener('click', openSheet);
-$('closeSheet').addEventListener('click', () => {
-  $('sheet').classList.remove('open');
-  localStorage.setItem(PROMPTED_KEY, '1');
+// The gear opens settings and, tapped again, closes them (like the trophy and the leaderboard).
+function setSheetOpen(open) {
+  $('sheet').classList.toggle('open', open);
+  document.body.classList.toggle('sheet-open', open);
+  $('opts').setAttribute('aria-label', open ? 'Back' : 'Settings');
+  if (!open) localStorage.setItem(PROMPTED_KEY, '1');
+}
+$('opts').addEventListener('click', () => {
+  if ($('sheet').classList.contains('open')) setSheetOpen(false); else openSheet();
 });
 
 function b64ToBytes(s) {
@@ -626,19 +632,21 @@ $('copy').addEventListener('click', async () => {
   catch { $('subOut').select(); sheetStatus('Select the text and copy it manually.'); }
 });
 
-// ---- Names: set from the owner's app, saved on the server for both phones. ----
-if (ROLE_KEY === 'owner') $('namesForm').hidden = false;
-const typedNames = () => ({ owner: $('ownerName').value.trim(), partner: $('partnerName').value.trim() });
+// ---- Names: set from either phone ("You" is this phone's person), saved on the server for both. ----
+function typedNames() {
+  const me = $('meName').value.trim(), other = $('otherName').value.trim();
+  return ROLE_KEY === 'owner' ? { owner: me, partner: other } : { owner: other, partner: me };
+}
 // Save is only tappable when both names are filled in and something changed.
 function updateNamesSave() {
   const t = typedNames();
   $('namesSave').disabled = !t.owner || !t.partner || (NAMES && t.owner === NAMES.owner && t.partner === NAMES.partner);
 }
 function fillNames() {
-  if (NAMES) { $('ownerName').value = NAMES.owner; $('partnerName').value = NAMES.partner; }
+  if (NAMES) { $('meName').value = ROLE.me(NAMES); $('otherName').value = ROLE.other(NAMES); }
   updateNamesSave();
 }
-for (const id of ['ownerName', 'partnerName']) $(id).addEventListener('input', () => { setNote('namesStatus', ''); updateNamesSave(); });
+for (const id of ['meName', 'otherName']) $(id).addEventListener('input', () => { setNote('namesStatus', ''); updateNamesSave(); });
 $('namesSave').addEventListener('settled', updateNamesSave);
 $('namesForm').addEventListener('submit', async (e) => {
   e.preventDefault();

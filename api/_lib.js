@@ -109,13 +109,13 @@ async function vapidKeys() {
 }
 
 // ---- The two names. Each phone picks which of the two it belongs to (see public/app.js). ----
-// Set from the owner's app (saved in Blob), or with OWNER_NAME / PARTNER_NAME in Vercel.
+// Set in either phone's Settings and saved in Blob.
 const NAMES_PATH = 'settings/names.json';
 async function names() {
   const saved = (await readJSON(NAMES_PATH)) || {};
   return {
-    owner: saved.owner || (process.env.OWNER_NAME || '').trim() || 'Person 1',
-    partner: saved.partner || (process.env.PARTNER_NAME || '').trim() || 'Person 2',
+    owner: saved.owner || 'Person 1',
+    partner: saved.partner || 'Person 2',
   };
 }
 const saveNames = (n) => writeJSON(NAMES_PATH, n);

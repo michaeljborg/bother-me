@@ -13,6 +13,8 @@
 - No cooldown
 - Leaderboard of who has bothered who more
 
+Needs an iPhone on iOS 16.4 or later, where Home Screen web apps can get notifications.
+
 ## Setup
 
 <p align="center">

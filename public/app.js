@@ -1,6 +1,6 @@
 // One page for both phones. Each phone remembers which person it belongs to ("owner" or "partner"),
 // picked the first time it's opened, and sends to the other phone.
-// The two names come from /api/config (set in Settings, or OWNER_NAME / PARTNER_NAME in Vercel).
+// The two names come from /api/config (set in Settings).
 const ROLES = {
   partner: {
     to: 'owner',
@@ -8,9 +8,8 @@ const ROLES = {
     other: (n) => n.owner,
     sheetTitle: () => 'Settings',
     sheetIntro: (n) => `Turn them on so ${n.owner} can bother you too.`,
-    sheetDone: (n) => `Couldn’t save it automatically. Send this code to ${n.owner} instead.`,
-    notSetUp: (n) => `${n.owner} can’t be bothered right now. Try again later.`,
-    expired: (n) => `${n.owner}’s notifications stopped working. Tell them to set them up again.`,
+    notSetUp: (n) => `${n.owner} hasn’t turned on notifications yet. Ask them to open the app and turn them on.`,
+    expired: (n) => `${n.owner}’s notifications stopped working. Ask them to turn them on again in Settings.`,
   },
   owner: {
     to: 'partner',
@@ -18,14 +17,12 @@ const ROLES = {
     other: (n) => n.partner,
     sheetTitle: () => 'Settings',
     sheetIntro: (n) => `Turn them on to get ${n.partner}’s bothers on this phone.`,
-    sheetDone: () => 'Couldn’t save it automatically. Save this code as OWNER_SUBSCRIPTION in Vercel, then redeploy.',
-    notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open their app and send you their code.`,
-    expired: (n) => `${n.partner}’s notifications stopped working. Ask them to send you a new code.`,
+    notSetUp: (n) => `${n.partner} hasn’t turned on notifications yet. Ask them to open the app and turn them on.`,
+    expired: (n) => `${n.partner}’s notifications stopped working. Ask them to turn them on again in Settings.`,
   },
 };
 // ---- Which person this phone belongs to. ----
 // A Home Screen app opens /?role=..., from its manifest, so the choice carries into the installed app.
-// /setup.html (the owner's page before there was one page) redirects to /?role=owner.
 // A phone that already had a passcode before roles existed is the partner's, so it never has to choose.
 const ROLE_STORE = 'bother-role';
 (() => {
@@ -510,11 +507,6 @@ document.body.insertAdjacentHTML('beforeend', `
       <h2>Notifications</h2>
       <p class="card-text" id="sheetText"></p>
       <button class="btn primary" id="enable">Turn on notifications</button>
-      <textarea id="subOut" readonly hidden aria-label="Your notification code"></textarea>
-      <div class="btn-row" id="shareRow" hidden>
-        <button class="btn primary" id="share" hidden>Send code</button>
-        <button class="btn" id="copy">Copy code</button>
-      </div>
       <p class="note" id="sheetStatus" role="status"></p>
     </div>
     <form class="card" id="namesForm">
@@ -583,7 +575,6 @@ if ('serviceWorker' in navigator) {
     if (e.data && e.data.type === 'count' && $('board').classList.contains('open')) renderBoard();
   });
 }
-if (navigator.share) $('share').hidden = false;
 
 const PROMPTED_KEY = 'notify-prompted';
 const setNote = (id, t, bad) => { $(id).textContent = t; $(id).classList.toggle('bad', !!bad); };
@@ -643,26 +634,23 @@ async function syncSub() {
   } catch {}
 }
 
-// The notifications card: "off" (button to turn on), "on", or "code" (saving failed: show the code to copy).
+// The notifications card: "off" (button to turn on) or "on".
 let notif = 'off';
 function renderNotif() {
-  const on = notif === 'on', code = notif === 'code';
+  const on = notif === 'on';
   const btn = $('enable');
-  btn.hidden = code;
   btn.disabled = on;
   btn.classList.toggle('ok', on);
   btn.textContent = on ? '✓ On' : 'Turn on notifications';
-  $('subOut').hidden = $('shareRow').hidden = !code;
-  $('sheetText').textContent = on ? `${ROLE.other(names())}’s bothers reach this phone.`
-    : code ? ROLE.sheetDone(names()) : ROLE.sheetIntro(names());
+  $('sheetText').textContent = on ? `${ROLE.other(names())}’s bothers reach this phone.` : ROLE.sheetIntro(names());
 }
-function setNotif(state, sub) {
+function setNotif(state) {
   notif = state;
-  if (sub) $('subOut').value = JSON.stringify(sub);
   renderNotif();
 }
 async function saveAndShow(sub) {
-  try { await saveSub(sub); setNotif('on'); } catch { setNotif('code', sub); }
+  try { await saveSub(sub); setNotif('on'); }
+  catch { setNotif('off'); sheetStatus('Couldn’t save it. Check your connection and try again.'); }
 }
 
 async function openSheet() {
@@ -721,15 +709,6 @@ $('enable').addEventListener('click', async () => {
   }
 });
 
-$('share').addEventListener('click', async () => {
-  try { await navigator.share({ text: $('subOut').value }); } catch (e) {
-    if (e.name !== 'AbortError') sheetStatus('Couldn’t open sharing. Use Copy code instead.');
-  }
-});
-$('copy').addEventListener('click', async () => {
-  try { await busy($('copy'), 'Copying…', () => navigator.clipboard.writeText($('subOut').value), '✓ Copied'); }
-  catch { $('subOut').select(); sheetStatus('Select the text and copy it manually.'); }
-});
 
 // ---- Names: set from either phone ("You" is this phone's person), saved on the server for both. ----
 function typedNames() {

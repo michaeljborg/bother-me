@@ -7,6 +7,7 @@ const SHELL_CACHE = 'shell';
 const SHELL = ['/', '/app.js', '/app.css', '/icon.png'];
 const FONT_CACHE = 'fonts';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+const PICTURE_CACHE = 'picture';
 
 async function refreshShell() {
   try {
@@ -38,6 +39,22 @@ self.addEventListener('fetch', (e) => {
       if (hit) return hit;
       const r = await fetch(req);
       if (r.ok) cache.put(req, r.clone());
+      return r;
+    }));
+    return;
+  }
+  // The picture, from Blob. Its address changes with every upload (?v=...), so a stored copy is never out of
+  // date: keep the one in use, and drop the old one when a new picture arrives. The page asks for it with
+  // crossorigin, so a failed download can be told apart and is never kept.
+  if (url.hostname.endsWith('.blob.vercel-storage.com') && url.pathname === '/portrait') {
+    e.respondWith(caches.open(PICTURE_CACHE).then(async (cache) => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const r = await fetch(req);
+      if (r.ok) {
+        for (const old of await cache.keys()) await cache.delete(old);
+        await cache.put(req, r.clone());
+      }
       return r;
     }));
     return;

@@ -541,7 +541,7 @@ document.body.insertAdjacentHTML('beforeend', `
     <div class="card">
       <h2>Picture</h2>
       <div class="pic-row">
-        <div class="thumb"><img id="picThumb" alt="" hidden><span id="picEmpty">None yet</span></div>
+        <div class="thumb"><img id="picThumb" alt="" crossorigin="anonymous" hidden><span id="picEmpty">None yet</span></div>
         <div class="pic-actions">
           <button class="btn primary" id="picPick">Change</button>
           <button class="btn secondary" id="picDel">Remove</button>

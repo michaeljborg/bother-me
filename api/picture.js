@@ -3,7 +3,7 @@
 //   POST   uploads a new one (needs the passcode). Body: the image bytes; x-content-type: its type.
 //   DELETE removes it (needs the passcode).
 const { put, head, del } = require('@vercel/blob');
-const { checkPasscode } = require('./_lib');
+const { checkPasscode, blobConnected } = require('./_lib');
 
 const PATH = 'portrait';
 const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
@@ -22,7 +22,7 @@ async function readBody(req) {
 }
 
 module.exports = async (req, res) => {
-  const configured = !!process.env.BLOB_READ_WRITE_TOKEN;
+  const configured = blobConnected();
 
   if (req.method === 'GET') {
     // Cached at Vercel's edge for a minute, so opening the app doesn't hit Blob every time.
@@ -39,7 +39,7 @@ module.exports = async (req, res) => {
   }
 
   if (req.method !== 'POST' && req.method !== 'DELETE') return res.status(405).end();
-  if (!checkPasscode(req, res, 'picture')) return;
+  if (!await checkPasscode(req, res, 'picture')) return;
   if (!configured) return res.status(501).json({ error: 'no Blob store connected' });
 
   if (req.method === 'DELETE') {

@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
     return res.status(200).json(await names());
   }
   if (req.method !== 'POST') return res.status(405).end();
-  if (!checkPasscode(req, res, 'config')) return;
+  if (!await checkPasscode(req, res, 'config')) return;
   if (!blobConnected()) return res.status(501).json({ error: 'no Blob store connected' });
 
   const owner = clean(req.body && req.body.owner), partner = clean(req.body && req.body.partner);

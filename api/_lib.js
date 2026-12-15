@@ -7,14 +7,42 @@ function sameCode(a, b) {
   return crypto.timingSafeEqual(h(a), h(b));
 }
 
+// ---- The passcode. ----
+// Set as BOTHER_PASSCODE in Vercel, or else chosen in the app the first time it's opened (api/passcode.js)
+// and kept in Blob as a salted hash.
+const hashCode = (code, salt) => crypto.scryptSync(String(code), salt, 32).toString('hex');
+async function savedPasscode() {
+  if (process.env.BOTHER_PASSCODE || !blobConnected()) return null;
+  return loadSecret('passcode');
+}
+const passcodeSet = async () => !!process.env.BOTHER_PASSCODE || !!(await savedPasscode());
+async function savePasscode(code) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return createSecret('passcode', { salt, hash: hashCode(code, salt) });
+}
+const okCodes = new Set(); // codes already checked against the saved hash, so mashing doesn't redo the slow hash
+async function passcodeMatches(given) {
+  if (process.env.BOTHER_PASSCODE) return sameCode(given, process.env.BOTHER_PASSCODE);
+  const saved = await savedPasscode();
+  if (!saved) return false;
+  const key = crypto.createHash('sha256').update(`${saved.salt}:${given}`).digest('hex');
+  if (okCodes.has(key)) return true;
+  const ok = sameCode(hashCode(given, saved.salt), saved.hash);
+  if (ok) okCodes.add(key);
+  return ok;
+}
+
 // Checks the x-passcode header. Sends the error response itself and returns false if it's wrong.
-function checkPasscode(req, res, tag) {
-  const expected = process.env.BOTHER_PASSCODE;
-  if (!expected) {
-    res.status(500).json({ error: 'BOTHER_PASSCODE is not set' });
+async function checkPasscode(req, res, tag) {
+  if (!process.env.BOTHER_PASSCODE && !blobConnected()) {
+    res.status(500).json({ error: 'connect a Blob store, or set BOTHER_PASSCODE' });
     return false;
   }
-  if (!sameCode(req.headers['x-passcode'] || '', expected)) {
+  if (!(await passcodeSet())) {
+    res.status(428).json({ error: 'no passcode chosen yet' });
+    return false;
+  }
+  if (!(await passcodeMatches(req.headers['x-passcode'] || ''))) {
     console.log(`[${tag}] rejected: wrong passcode`);
     res.status(401).json({ error: 'wrong passcode' });
     return false;
@@ -23,7 +51,8 @@ function checkPasscode(req, res, tag) {
 }
 
 // ---- Small JSON files in the Blob store (public, shared with the picture). ----
-const blobConnected = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+// Connected with a token, or (for stores connected more recently) with the store id and Vercel's OIDC login.
+const blobConnected = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 // Kept in memory for 30 s, so mashing the button or opening the app doesn't read Blob every time.
 const cache = {};
 async function readJSON(path) {
@@ -48,6 +77,37 @@ async function writeJSON(path, value) {
   cache[path] = { value, at: Date.now() };
 }
 
+// ---- Secrets kept in the Blob store: the push keys and the passcode, when they aren't set in Vercel. ----
+// Each file gets a random suffix in its name, so its public address can't be guessed. Finding it takes
+// list(), which needs the store's credentials. If two were ever saved at once, the oldest one counts.
+const secrets = {};
+async function loadSecret(name) {
+  if (secrets[name]) return secrets[name];
+  const { list } = require('@vercel/blob');
+  const { blobs } = await list({ prefix: `secrets/${name}-` });
+  if (!blobs.length) return null;
+  blobs.sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+  const r = await fetch(blobs[0].url);
+  if (!r.ok) return null;
+  return (secrets[name] = await r.json());
+}
+async function createSecret(name, value) {
+  const { put } = require('@vercel/blob');
+  await put(`secrets/${name}.json`, JSON.stringify(value), {
+    access: 'public', contentType: 'application/json', addRandomSuffix: true, cacheControlMaxAge: 60,
+  });
+  delete secrets[name];
+  return loadSecret(name);
+}
+
+// ---- The push (VAPID) keys: from Vercel if set, otherwise made on first use and kept in Blob. ----
+async function vapidKeys() {
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = process.env;
+  if (publicKey && privateKey) return { publicKey, privateKey };
+  if (!blobConnected()) return null;
+  return (await loadSecret('vapid')) || createSecret('vapid', require('web-push').generateVAPIDKeys());
+}
+
 // ---- The two names. Each phone picks which of the two it belongs to (see public/app.js). ----
 // Set from the owner's app (saved in Blob), or with OWNER_NAME / PARTNER_NAME in Vercel.
 const NAMES_PATH = 'settings/names.json';
@@ -61,16 +121,16 @@ async function names() {
 const saveNames = (n) => writeJSON(NAMES_PATH, n);
 
 // ---- Each phone's push subscription, saved by its app (api/subscribe.js). ----
-// The store is public, so the file name is derived from the VAPID private key: nobody can guess it.
+// The store is public, so the file name is derived from the private push key: nobody can guess it.
 // A subscription is useless without that key anyway.
 const ROLES = ['owner', 'partner'];
-function subPath(role) {
-  const h = crypto.createHash('sha256').update(`${process.env.VAPID_PRIVATE_KEY}:${role}`).digest('hex').slice(0, 32);
+async function subPath(role) {
+  const { privateKey } = await vapidKeys();
+  const h = crypto.createHash('sha256').update(`${privateKey}:${role}`).digest('hex').slice(0, 32);
   return `subscriptions/${role}-${h}.json`;
 }
-const blobReady = () => blobConnected() && !!process.env.VAPID_PRIVATE_KEY;
-const loadSub = (role) => (blobReady() ? readJSON(subPath(role)) : null);
-const saveSub = (role, sub) => writeJSON(subPath(role), sub);
+const loadSub = async (role) => (blobConnected() ? readJSON(await subPath(role)) : null);
+const saveSub = async (role, sub) => writeJSON(await subPath(role), sub);
 
 // ---- Each phone's leaderboard total, backed up so a reinstall gets it back (api/count.js). ----
 const countPath = (role) => `counts/${role}.json`;
@@ -80,4 +140,7 @@ async function loadCount(role) {
 }
 const saveCount = (role, count) => writeJSON(countPath(role), { count });
 
-module.exports = { names, saveNames, blobConnected, checkPasscode, ROLES, blobReady, loadSub, saveSub, loadCount, saveCount };
+module.exports = {
+  names, saveNames, blobConnected, checkPasscode, passcodeSet, savePasscode, passcodeMatches, vapidKeys,
+  ROLES, loadSub, saveSub, loadCount, saveCount,
+};

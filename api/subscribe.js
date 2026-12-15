@@ -1,11 +1,11 @@
 // A phone's app calls this after turning on notifications, so its subscription is saved without anyone
 // copying codes into Vercel. Needs the passcode. Body: { role: "owner" | "partner", subscription }.
-const { checkPasscode, ROLES, blobReady, saveSub } = require('./_lib');
+const { checkPasscode, ROLES, blobConnected, saveSub } = require('./_lib');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
-  if (!checkPasscode(req, res, 'subscribe')) return;
-  if (!blobReady()) return res.status(501).json({ error: 'no Blob store connected' });
+  if (!await checkPasscode(req, res, 'subscribe')) return;
+  if (!blobConnected()) return res.status(501).json({ error: 'no Blob store connected' });
 
   const { role, subscription: s } = req.body || {};
   const ok = ROLES.includes(role) && s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint)

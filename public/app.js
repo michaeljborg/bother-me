@@ -110,9 +110,37 @@ if (location.hash.startsWith('#code=')) {
   try { localStorage.setItem(CODE_KEY, decodeURIComponent(location.hash.slice(6))); } catch {}
   history.replaceState(null, '', location.pathname);
 }
-$('unlock').addEventListener('submit', (e) => {
+// On a brand-new app with no passcode yet, the first person to open it chooses one (api/passcode.js).
+let choosingCode = false;
+function setChoosingCode(on) {
+  choosingCode = on;
+  $('unlockTitle').textContent = on ? 'Choose a passcode' : 'Enter passcode';
+  $('unlockHint').hidden = !on;
+  $('unlockBtn').textContent = on ? 'Save' : 'Unlock';
+  $('code').type = on ? 'text' : 'password';
+  $('code').autocomplete = on ? 'new-password' : 'current-password';
+  $('code').minLength = on ? 4 : 0;
+}
+async function checkPasscodeChosen() {
+  try {
+    const r = await fetch('/api/passcode', { cache: 'no-store' });
+    if (r.ok) setChoosingCode(!(await r.json()).set);
+  } catch {}
+}
+$('unlock').addEventListener('submit', async (e) => {
   e.preventDefault();
-  localStorage.setItem(CODE_KEY, $('code').value.trim());
+  const code = $('code').value.trim();
+  if (choosingCode) {
+    try {
+      const r = await fetch('/api/passcode', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+      });
+      if (r.status === 409) { setChoosingCode(false); return status('A passcode has already been chosen. Enter it.'); }
+      if (!r.ok) return status((await r.json().catch(() => ({}))).error || 'That didn’t save. Try again.');
+    } catch { return status('No connection. Try again.'); }
+    setChoosingCode(false);
+  }
+  localStorage.setItem(CODE_KEY, code);
   $('code').value = '';
   status('');
   showMode();
@@ -437,7 +465,7 @@ big.addEventListener('click', async (e) => {
     });
     const body = await r.json().catch(() => ({}));
     counted = r.ok;
-    if (r.status === 401) {
+    if (r.status === 401 || r.status === 428) {
       localStorage.removeItem(CODE_KEY);
       showMode();
       status('That passcode didn’t work. Enter it again.');
@@ -803,6 +831,7 @@ function showMode() {
   const locked = !getCode() && !PREVIEW;
   const choosing = !locked && !CHOSEN && !PREVIEW;
   document.body.classList.toggle('locked', locked);
+  if (locked) checkPasscodeChosen();
   document.body.classList.toggle('choosing', choosing);
   if (PREVIEW) status('Preview: tap the button to replay.');
   if (locked || choosing || PREVIEW) return;

@@ -28,9 +28,10 @@
   </section>
 
   <form id="unlock">
-    <h1>Enter passcode</h1>
+    <h1 id="unlockTitle">Enter passcode</h1>
+    <p id="unlockHint" hidden>You’re the first one here. Both phones will use this passcode, so pick one you can share.</p>
     <p><input id="code" type="password" autocomplete="current-password" aria-label="Passcode" required></p>
-    <button class="plain" type="submit">Unlock</button>
+    <button class="plain" type="submit" id="unlockBtn">Unlock</button>
   </form>
   <p id="status" role="status"></p>
  </div>

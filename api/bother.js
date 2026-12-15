@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const webpush = require('web-push');
-const { checkPasscode, loadSub } = require('./_lib');
+const { checkPasscode, loadSub, vapidKeys } = require('./_lib');
 
 const MESSAGES = [
   'I require attention immediately.',
@@ -20,13 +20,11 @@ const TARGETS = {
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
 
-  if (!checkPasscode(req, res, 'bother')) return;
+  if (!await checkPasscode(req, res, 'bother')) return;
 
-  webpush.setVapidDetails(
-    'mailto:' + (process.env.CONTACT_EMAIL || 'you@example.com'),
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
+  const keys = await vapidKeys();
+  if (!keys) return res.status(500).json({ error: 'connect a Blob store, or set the VAPID keys' });
+  webpush.setVapidDetails('mailto:' + (process.env.CONTACT_EMAIL || 'you@example.com'), keys.publicKey, keys.privateKey);
 
   // Who gets this bother. The partner's page sends to "owner"; the owner's page sends to "partner".
   // Older pages send "him"/"her", or nothing (meaning the owner), so they keep working.

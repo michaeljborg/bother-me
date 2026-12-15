@@ -6,7 +6,7 @@
 const { checkPasscode, blobConnected, ROLES, loadCount, saveCount } = require('./_lib');
 
 module.exports = async (req, res) => {
-  if (!checkPasscode(req, res, 'count')) return;
+  if (!await checkPasscode(req, res, 'count')) return;
   if (!blobConnected()) return res.status(501).json({ error: 'no Blob store connected' });
   res.setHeader('Cache-Control', 'no-store');
 
